@@ -120,6 +120,11 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
                 || HttpMethod.GET.equals(exchange.getRequest().getMethod()) && (PUBLIC_AUTH_GET_PATHS.contains(path) || CALENDAR_FEED.matcher(path).matches());
     }
 
+    private boolean isPublicReadRequest(ServerWebExchange exchange) {
+        return HttpMethod.GET.equals(exchange.getRequest().getMethod())
+                && PUBLIC_READ_PATH.matcher(exchange.getRequest().getURI().getPath()).matches();
+    }
+
     private TrustedIdentity trustedIdentity(Claims claims) {
         String subject = claims.getSubject();
         String type = claims.get("type", String.class);

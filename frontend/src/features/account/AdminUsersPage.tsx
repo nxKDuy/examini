@@ -87,8 +87,53 @@ export default function AdminUsersPage() {
         {list.data && list.data.totalPages > 1 && <div className="card-body"><Pagination page={page} totalPages={list.data.totalPages} onChange={setPage} label={t('Trang người dùng')} /></div>}
       </section>
       {link && <ResetLinkDialog user={link.user} link={link.link} onClose={() => setLink(null)} />}
-      {createOpen && <CreateUserDialog busy={create.isPending} onCreate={body => create.mutate(body)} onClose={() => setCreateOpen(false)} />}
+      {createOpen && <CreateUserDialog busy={create.isPending} error={create.isError ? errorText(create.error) : undefined}
+        onCreate={body => create.mutate(body)} onClose={() => { create.reset(); setCreateOpen(false) }} />}
     </div>
+  )
+}
+
+function CreateUserDialog({ busy, error, onCreate, onClose }: {
+  busy: boolean; error?: string; onCreate: (body: AdminCreateRequest) => void; onClose: () => void
+}) {
+  useT()
+  const [email, setEmail] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [role, setRole] = useState<AdminCreateRequest['role']>('STUDENT')
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    onCreate({ email: email.trim(), fullName: fullName.trim(), role })
+  }
+  return (
+    <Dialog title={t('Tạo tài khoản')} description={t('Tài khoản được tạo chưa có mật khẩu. Người dùng sẽ đặt mật khẩu qua liên kết dùng một lần.')}
+      onClose={onClose} busy={busy}
+      footer={<>
+        <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{t('Hủy')}</button>
+        <button type="submit" form="admin-create-user" className="btn btn-primary" disabled={busy}>
+          {busy ? t('Đang tạo…') : t('Tạo tài khoản')}
+        </button>
+      </>}>
+      <form id="admin-create-user" className="stack" onSubmit={submit}>
+        {error && <Notice tone="danger" live>{error}</Notice>}
+        <Field label={t('Họ và tên')} htmlFor="admin-create-name" required>
+          <input id="admin-create-name" className="input" value={fullName} maxLength={255} required
+            onChange={e => setFullName(e.target.value)} autoComplete="name" data-autofocus />
+        </Field>
+        <Field label={t('Email')} htmlFor="admin-create-email" required>
+          <input id="admin-create-email" className="input" type="email" value={email} maxLength={255} required
+            onChange={e => setEmail(e.target.value)} autoComplete="email" />
+        </Field>
+        <Field label={t('Vai trò')} htmlFor="admin-create-role" required>
+          <Select id="admin-create-role" className="input" value={role}
+            onChange={e => setRole(e.target.value as AdminCreateRequest['role'])}>
+            <option value="STUDENT">{t('Học sinh / Sinh viên')}</option>
+            <option value="TEACHER">{t('Giáo viên')}</option>
+            <option value="ADMIN">{t('Quản trị hệ thống')}</option>
+          </Select>
+        </Field>
+      </form>
+    </Dialog>
   )
 }
 
