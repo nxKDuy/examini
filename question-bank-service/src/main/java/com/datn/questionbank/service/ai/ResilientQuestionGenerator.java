@@ -12,7 +12,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Tries providers in the configured order (default gemini → ollama → local). A transient failure (rate limit,
+ * Tries providers in the configured order (default gemini → openai → ollama → local). A transient failure (rate limit,
  * timeout, 5xx) is retried once after a short pause, then the provider is put on cooldown so the next requests skip
  * it; any failure moves on to the next provider. The local rule-based generator needs no network, so generation keeps
  * working when every LLM is down or out of quota.
@@ -31,7 +31,7 @@ public class ResilientQuestionGenerator implements AiQuestionGenerator {
     interface Sleeper { void sleep(Duration d) throws InterruptedException; }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public ResilientQuestionGenerator(List<AiProvider> providers, @Value("${question-bank.ai.providers:openai,gemini,local}") String order) {
+    public ResilientQuestionGenerator(List<AiProvider> providers, @Value("${question-bank.ai.providers:gemini,openai,ollama,local}") String order) {
         this(providers, order, Clock.systemUTC(), d -> Thread.sleep(d.toMillis()));
     }
     ResilientQuestionGenerator(List<AiProvider> providers, String order, Clock clock, Sleeper sleeper) {

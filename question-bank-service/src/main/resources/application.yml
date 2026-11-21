@@ -12,7 +12,7 @@ question-bank:
     gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
     timeout-seconds: ${QB_AI_TIMEOUT_SECONDS:120}
     # Fallback order; "local" (rule-based, no network) keeps generation working when every LLM is down or out of quota.
-    providers: ${QB_AI_PROVIDERS:openai,gemini,local}
+    providers: ${QB_AI_PROVIDERS:gemini,openai,ollama,local}
     cache-ttl-minutes: ${QB_AI_CACHE_TTL_MINUTES:180}
     # Any OpenAI-compatible API (free tiers: Groq, OpenRouter ":free" models, Mistral, Cerebras, GitHub Models; or
     # a local LM Studio / vLLM). Blank URL or model = skipped.
