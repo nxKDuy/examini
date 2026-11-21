@@ -11,6 +11,7 @@ public class QuestionPolicy {
         if (!actor.author()) deny();
     }
     public boolean accessible(Question q, QuestionActor actor) {
+        if (actor.systemAdmin()) return true;
         if (q.getScope() == Question.QuestionScope.SYSTEM)
             return actor.systemAdmin() || q.getStatus() == Question.QuestionStatus.ACTIVE;
         return q.getScope() == Question.QuestionScope.PERSONAL
@@ -20,6 +21,7 @@ public class QuestionPolicy {
         if (!accessible(q, actor)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy câu hỏi");
     }
     public void requireOwner(Question q, QuestionActor actor) {
+        if (actor.systemAdmin()) return;
         if (q.getScope() == Question.QuestionScope.SYSTEM && actor.systemAdmin()) return;
         requireAuthor(actor);
         // ADMIN reviews, but cannot silently overwrite another owner's personal content.

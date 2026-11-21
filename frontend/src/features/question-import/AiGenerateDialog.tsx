@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { importApi, type CognitiveLevel, type Difficulty } from './importApi'
 import { PROVIDER_LABEL, aiProblems } from './importModel'
-import type { QuestionType } from '../question-bank/questionApi'
+import { questionBankApi, type QuestionType } from '../question-bank/questionApi'
 import SubjectCategoryFields from '../question-bank/SubjectCategoryFields'
 import { Dialog } from '../../components/Dialog'
 import { Field, Notice, Spinner } from '../../components/ui'
@@ -41,6 +41,8 @@ export default function AiGenerateDialog({ onClose, prefill }: { onClose: () => 
   const [material, setMaterial] = useState(prefill?.material ?? '')
   const [subjectId, setSubjectId] = useState('')
   const [categoryId, setCategoryId] = useState(prefill?.categoryId ?? '')
+  const [subjectName, setSubjectName] = useState('')
+  const [categoryName, setCategoryName] = useState('')
   const [count, setCount] = useState(5)
   const [types, setTypes] = useState<QuestionType[]>(prefill?.questionTypes ?? ['MULTIPLE_CHOICE'])
   const [difficulty, setDifficulty] = useState<Difficulty>(prefill?.difficulty ?? 'MEDIUM')
@@ -61,8 +63,29 @@ export default function AiGenerateDialog({ onClose, prefill }: { onClose: () => 
   const problems = aiProblems({ topic, categoryId, count, questionTypes: types, material }, max, maxMaterial)
   const err = (k: keyof typeof problems) => (touched ? problems[k] : undefined)
   const generate = useMutation({
-    mutationFn: () => importApi.generate({ topic: topic.trim(), material: material.trim() || undefined, categoryId, count, questionTypes: types,
-      difficulty, language, useBankExamples: useBank, useWebKnowledge: useWeb && !material.trim(), ...(bloom ? { cognitiveLevel: bloom } : {}) }),
+    mutationFn: async () => {
+      let resolvedCategoryId = categoryId
+      if (resolvedCategoryId) {
+        try {
+          await questionBankApi.getCategory(resolvedCategoryId)
+        } catch {
+          resolvedCategoryId = ''
+        }
+      }
+      if (!resolvedCategoryId && (subjectName.trim() || categoryName.trim())) {
+        const subjectText = subjectName.trim(), categoryText = categoryName.trim()
+        if (!subjectText || !categoryText) throw new Error(t('Nhập môn học và danh mục trước khi tạo câu hỏi.'))
+        const subjects = await questionBankApi.getSubjects()
+        const subject = subjects.find(s => s.name.trim().toLocaleLowerCase() === subjectText.toLocaleLowerCase())
+        const resolvedSubject = subject ?? await questionBankApi.createSubject({ name: subjectText, description: 'Taxonomy do người dùng tạo cho nhiều cấp độ và mục tiêu học tập.' })
+        const categories = await questionBankApi.getCategories(resolvedSubject.id)
+        const category = categories.find(c => c.name.trim().toLocaleLowerCase() === categoryText.toLocaleLowerCase())
+        const resolvedCategory = category ?? await questionBankApi.createCategory({ subjectId: resolvedSubject.id, name: categoryText })
+        resolvedCategoryId = resolvedCategory.id
+      }
+      return importApi.generate({ topic: topic.trim(), material: material.trim() || undefined, ...(resolvedCategoryId ? { categoryId: resolvedCategoryId } : {}), count, questionTypes: types,
+        difficulty, language, useBankExamples: useBank, useWebKnowledge: useWeb && !material.trim(), ...(bloom ? { cognitiveLevel: bloom } : {}) })
+    },
     onSuccess: job => navigate(`/questions/imports/${job.id}`),
   })
   const unavailable = status.data && !status.data.available
@@ -115,7 +138,9 @@ export default function AiGenerateDialog({ onClose, prefill }: { onClose: () => 
             {fromUrl.data.truncated && ' ' + t('Tài liệu dài nên chỉ giữ phần đầu.')} {t('Hãy đọc lại và xoá phần không liên quan trước khi sinh câu hỏi.')}</p>}
           {fromUrl.isError && <p className="field-error" style={{ marginTop: -6 }}>{errorText(fromUrl.error)}</p>}
           <div className="grid-2">
-            <SubjectCategoryFields subjectId={subjectId} categoryId={categoryId} onSubject={id => { setSubjectId(id); setCategoryId('') }} onCategory={setCategoryId} required />
+            <SubjectCategoryFields freeText subjectId={subjectId} categoryId={categoryId} subjectName={subjectName} categoryName={categoryName}
+              onSubject={id => { setSubjectId(id); setCategoryId('') }} onCategory={setCategoryId}
+              onSubjectName={setSubjectName} onCategoryName={setCategoryName} />
           </div>
           {err('categoryId') && <p className="field-error">{err('categoryId')}</p>}
           <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>

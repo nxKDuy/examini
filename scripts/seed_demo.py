@@ -4,7 +4,7 @@ Dữ liệu demo cho toàn bộ hệ thống EXAMINI.
 
 Tạo qua API thật (đi qua gateway), nên mọi service đều có dữ liệu khớp nhau:
   - 4 giáo viên, 24 học sinh (2 lớp), hồ sơ cá nhân
-  - 2 tổ chức (lớp 12A1, 12A2) với thành viên đã nhận lời mời
+  - 2 nhóm học tập với thành viên đã nhận lời mời
   - 4 môn, ~54 câu hỏi đủ mọi dạng (trắc nghiệm, nhiều đáp án, đúng/sai nhiều ý, trả lời ngắn,
     tự luận, nói, câu có hình, bài đọc dùng chung), một số câu đưa lên ngân hàng công khai
   - 9 đề thi ở mọi trạng thái: đã thi xong + công bố điểm, đang chờ chấm tự luận, đang mở (luyện tập,
@@ -41,7 +41,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'examini.demo'
 PASSWORD = 'Examini@2026'
-SCHOOL = 'THPT Nguyễn Du'
+SCHOOL = 'EXAMINI Learning Hub'
 rng = random.Random(2026)
 
 
@@ -98,10 +98,10 @@ class Api:
 
 # ───────────────────────────── people ─────────────────────────────
 TEACHERS = {
-    'toan': ('gv.toan', 'Trần Thu Hà', 'Giáo viên Toán, chủ nhiệm lớp 12A1.'),
-    'anh': ('gv.anh', 'Nguyễn Hoàng Lan', 'Giáo viên Tiếng Anh, chủ nhiệm lớp 12A2.'),
-    'ly': ('gv.ly', 'Lê Minh Quân', 'Giáo viên Vật lý.'),
-    'hoa': ('gv.hoa', 'Phạm Văn Hùng', 'Giáo viên Hóa học.'),
+    'toan': ('gv.toan', 'Trần Thu Hà', 'Giảng viên Toán và người hướng dẫn nhóm A.'),
+    'anh': ('gv.anh', 'Nguyễn Hoàng Lan', 'Giảng viên Tiếng Anh và người hướng dẫn nhóm B.'),
+    'ly': ('gv.ly', 'Lê Minh Quân', 'Giảng viên Vật lý.'),
+    'hoa': ('gv.hoa', 'Phạm Văn Hùng', 'Giảng viên Hóa học.'),
 }
 STUDENT_NAMES = [
     'Nguyễn Văn An', 'Trần Thị Bích', 'Lê Hoàng Cường', 'Phạm Minh Đức', 'Hoàng Thị Hà', 'Vũ Quốc Huy',
@@ -124,21 +124,24 @@ def _arranged(content, pairs):
 
 
 def mc(content, opts, correct=0, diff='EASY', explanation=None, **extra):
-    return dict(type='MULTIPLE_CHOICE', content=content, options=_arranged(content, [(o, i == correct) for i, o in enumerate(opts)]),
-                diff=diff, explanation=explanation, **extra)
+    arranged = _arranged(content, [(o, i == correct) for i, o in enumerate(opts)])
+    return dict(type='MULTIPLE_CHOICE', content=content, options=arranged,
+                diff=diff, explanation=explanation or f'Đáp án đúng: {opts[correct]}.', **extra)
 
 
 def mr(content, opts, correct, diff='MEDIUM', explanation=None):
     return dict(type='MULTIPLE_RESPONSE', content=content, options=_arranged(content, [(o, i in correct) for i, o in enumerate(opts)]),
-                diff=diff, explanation=explanation)
+                diff=diff, explanation=explanation or 'Đáp án đúng gồm: ' + ', '.join(opts[i] for i in sorted(correct)) + '.')
 
 
 def tfg(content, statements, diff='MEDIUM', explanation=None, **extra):
-    return dict(type='TRUE_FALSE_GROUP', content=content, options=statements, diff=diff, explanation=explanation, **extra)
+    return dict(type='TRUE_FALSE_GROUP', content=content, options=statements, diff=diff,
+                explanation=explanation or 'Đối chiếu từng mệnh đề với định nghĩa và công thức liên quan.', **extra)
 
 
 def sa(content, answer, wrong, diff='EASY', explanation=None):
-    return dict(type='SHORT_ANSWER', content=content, expected=answer, wrong=wrong, diff=diff, explanation=explanation)
+    return dict(type='SHORT_ANSWER', content=content, expected=answer, wrong=wrong, diff=diff,
+                explanation=explanation or f'Đáp án tham chiếu: {answer}.')
 
 
 def essay(content, rubric, answers, diff='HARD', **extra):
@@ -356,18 +359,19 @@ def seed(api, backdate=True):
     students = []
     for i, name in enumerate(STUDENT_NAMES, 1):
         key = f'hs{i:02d}'
-        cls = '12A1' if i <= 12 else '12A2'
-        register(key, key, name, 'STUDENT', f'Học sinh lớp {cls}.', f'03{88000000 + i}')
+        cls = 'Nhóm A' if i <= 12 else 'Nhóm B'
+        register(key, key, name, 'STUDENT', f'Người học thuộc {cls}.', f'03{88000000 + i}')
         people[key].update(cls=cls, ability=round(rng.uniform(0.38, 0.95), 2))
         students.append(key)
-    a1 = [s for s in students if people[s]['cls'] == '12A1']
-    a2 = [s for s in students if people[s]['cls'] == '12A2']
+    a1 = [s for s in students if people[s]['cls'] == 'Nhóm A']
+    a2 = [s for s in students if people[s]['cls'] == 'Nhóm B']
 
     # 2. organizations
-    log('• Tạo tổ chức lớp 12A1, 12A2 và mời thành viên…')
+    log('• Tạo hai nhóm học tập và mời thành viên…')
     orgs = {}
-    for cls, owner, members, extra in [('12A1', 'toan', a1, ['ly', 'hoa']), ('12A2', 'anh', a2, ['toan', 'ly'])]:
-        org = api.call('/organizations', owner, 'POST', {'name': f'Lớp {cls} — {SCHOOL}', 'description': f'Lớp {cls}, năm học 2026–2027.'})
+    for cls, owner, members, extra in [('Nhóm A', 'toan', a1, ['ly', 'hoa']), ('Nhóm B', 'anh', a2, ['toan', 'ly'])]:
+        group_name = 'Nhóm học tập A' if cls == 'Nhóm A' else 'Nhóm học tập B'
+        org = api.call('/organizations', owner, 'POST', {'name': f'{group_name} — {SCHOOL}', 'description': f'Không gian học tập dùng cho nhiều cấp độ và mục tiêu.'})
         for who in members + extra:
             inv = api.call(f"/organizations/{org['id']}/invitations", owner, 'POST',
                            {'email': people[who]['email'], 'role': 'ADMIN' if who in TEACHERS else 'MEMBER'})
@@ -381,7 +385,7 @@ def seed(api, backdate=True):
     for subj, names in [('Toán học', ['Hàm số', 'Mũ – Logarit']), ('Tiếng Anh', ['Reading', 'Grammar', 'Writing', 'Speaking']),
                         ('Vật lý', ['Dao động cơ', 'Sóng cơ']), ('Hóa học', ['Este – Lipit'])]:
         if subj not in subjects:
-            subjects[subj] = api.call('/subjects', 'admin', 'POST', {'name': subj, 'description': f'Môn {subj} THPT'}, ok=(200, 201))['id']
+            subjects[subj] = api.call('/subjects', 'admin', 'POST', {'name': subj, 'description': f'Môn học {subj} — có thể dùng cho nhiều cấp độ và mục tiêu học tập.'}, ok=(200, 201))['id']
         existing = {c['name']: c['id'] for c in _items(api.call('/categories?subjectId=' + subjects[subj], 'admin'))}
         for n in names:
             cats[n] = existing.get(n) or api.call('/categories', 'admin', 'POST', {'subjectId': subjects[subj], 'name': n}, ok=(200, 201))['id']
@@ -426,7 +430,7 @@ def seed(api, backdate=True):
     log('• Tạo đề thi, cho học sinh làm bài…')
     exams = []
 
-    def make_exam(owner, title, codes, minutes, students_in, mode='ASSIGNED', etype='EXAM', attempts=1, description=None, result_policy=None):
+    def make_exam(owner, title, codes, minutes, students_in, mode='ASSIGNED', etype='EXAM', attempts=1, description=None, result_policy=None, camera=False):
         weights = {'ESSAY': 2, 'SPEAKING': 2}
         e = api.call('/exams/manual', owner, 'POST', {
             'title': title, 'description': description, 'durationMinutes': minutes, 'type': etype, 'passingScore': None,
@@ -434,6 +438,12 @@ def seed(api, backdate=True):
             'blockTabSwitch': etype == 'EXAM', 'requireFullscreen': False,
             'questions': [{'questionId': qs[c]['id'], 'weight': weights.get(qs[c]['spec']['type'], 1)} for c in codes]})
         api.call(f"/exams/{e['id']}/policy", owner, 'PUT', {'accessMode': mode, 'maxParticipants': 100, 'maxConcurrentSessions': 100, 'attemptLimit': attempts})
+        if etype == 'EXAM':
+            api.call(f"/exams/{e['id']}/integrity/policy", owner, 'PUT', {
+                'monitorTabSwitch': True, 'monitorWindowBlur': True, 'requireFullscreen': True,
+                'monitorCopy': True, 'monitorPaste': True, 'monitorNetwork': True,
+                'warningPolicy': 'WARN_ONLY', 'warningEventLimit': 5, 'requireCamera': camera,
+            })
         if result_policy:
             api.call(f"/exams/{e['id']}/result-policy", owner, 'PUT', result_policy)
         if students_in:
@@ -443,15 +453,20 @@ def seed(api, backdate=True):
     reveal = {'autoRelease': True, 'showScore': True, 'showQuestionBreakdown': True, 'showFeedback': True, 'showCorrectAnswers': True, 'showExplanation': True}
     plan = [
         # title, owner, codes, minutes, who, days ago, essays graded (fraction)
-        ('Kiểm tra 15 phút — Hàm số (12A1)', 'toan', ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T8', 'T11', 'T9'], 15, a1, 26, 1),
-        ('Kiểm tra giữa kỳ I — Toán 12', 'toan', ['T3', 'T6', 'T7', 'T9', 'T10', 'T13', 'T15', 'T16', 'T17', 'T18', 'T19', 'T20', 'T12'], 45, students, 19, 1),
-        ('Thi thử THPT lần 1 — Tiếng Anh', 'anh', ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14'], 60, students, 12, 0.85),
-        ('Kiểm tra 1 tiết — Dao động cơ (12A1)', 'ly', ['L1', 'L2', 'L3', 'L4', 'L5', 'L8', 'L9', 'L10', 'L11', 'L12'], 45, a1, 5, 0.5),
+        ('Bài kiểm tra ngắn — Hàm số (Nhóm A)', 'toan', ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T8', 'T11', 'T9'], 15, a1, 26, 1),
+        ('Đánh giá giữa kỳ — Toán học', 'toan', ['T3', 'T6', 'T7', 'T9', 'T10', 'T13', 'T15', 'T16', 'T17', 'T18', 'T19', 'T20', 'T12'], 45, students, 19, 1),
+        ('Thi thử tổng hợp lần 1 — Tiếng Anh', 'anh', ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'A13', 'A14'], 60, students, 12, 0.85),
+        ('Bài kiểm tra — Dao động cơ (Nhóm A)', 'ly', ['L1', 'L2', 'L3', 'L4', 'L5', 'L8', 'L9', 'L10', 'L11', 'L12'], 45, a1, 5, 0.5),
         ('Kiểm tra 15 phút — Mũ và Logarit', 'toan', ['T13', 'T14', 'T15', 'T16', 'T17', 'T18', 'T19', 'T20'], 15, students, 2, 1),
+        ('Bộ đề tổng hợp — Nhiều dạng câu hỏi', 'anh', ['A1', 'A5', 'A12', 'A13', 'A14', 'A15'], 60, students, 1, 0.6),
+        ('Thực hành có giám sát — Nhiều dạng câu hỏi', 'toan', ['T3', 'T9', 'T10', 'T11', 'T12'], 45, a1, 0, 0.7),
     ]
     sessions = []
     for title, owner, codes, minutes, who, days, graded in plan:
+        camera_exam = title.startswith('Thi thử') or title.startswith('Thực hành có giám sát')
         e = make_exam(owner, title, codes, minutes, who, result_policy=reveal if owner == 'anh' else None,
+                      attempts=2 if title.startswith('Thực hành có giám sát') else 1,
+                      camera=camera_exam,
                       description='Đề kiểm tra trên lớp, dữ liệu demo.')
         api.call(f"/exams/{e['id']}/publish", owner, 'PUT')
         api.call(f"/exams/{e['id']}/open", owner, 'PUT')
@@ -459,7 +474,10 @@ def seed(api, backdate=True):
         with ThreadPoolExecutor(8) as pool:
             done = list(pool.map(lambda s: take(api, e, s, people[s]['ability'], qs), takers))
         sessions += [(e, s, sid) for s, sid in done if sid]
-        api.call(f"/exams/{e['id']}/close", owner, 'PUT', {})
+        # Keep one supervised exam open so a fresh demo install exposes the complete
+        # camera gate and recording flow instead of only historical camera evidence.
+        if not title.startswith('Thực hành có giám sát'):
+            api.call(f"/exams/{e['id']}/close", owner, 'PUT', {})
         exams.append(dict(e, days=days, graded=graded, takers=len(takers)))
         log(f'  ✓ {title}: {len(takers)} bài nộp')
 
@@ -497,6 +515,17 @@ def seed(api, backdate=True):
         'expectedRevision': sched.get('scheduleRevision', 0), 'reason': 'Lịch thi cuối kỳ'})
     api.call(f"/exams/{final['id']}/publish", 'toan', 'PUT')
     make_exam('anh', 'Speaking & Writing — Unit 5 (bản nháp)', ['A15', 'A14'], 20, [], description='Đang soạn, chưa xuất bản.')
+    extra_open = make_exam('hoa', 'Luyện tập nhanh — Hóa học cơ bản', ['H1', 'H2', 'H3', 'H4'], 12, [], mode='PUBLIC', etype='PRACTICE', attempts=3,
+                           description='Đề luyện tập mới tạo để kiểm tra luồng làm bài và chấm ngay.')
+    api.call(f"/exams/{extra_open['id']}/publish", 'hoa', 'PUT')
+    api.call(f"/exams/{extra_open['id']}/open", 'hoa', 'PUT')
+    extra_join = make_exam('ly', 'Bài kiểm tra nhóm — Sóng cơ', ['L6', 'L7', 'L8'], 15, [], mode='JOIN_CODE',
+                           description='Đề mới tạo, đang mở và chờ người học nhập mã.')
+    api.call(f"/exams/{extra_join['id']}/publish", 'ly', 'PUT')
+    api.call(f"/exams/{extra_join['id']}/open", 'ly', 'PUT')
+    extra_draft = make_exam('toan', 'Bộ câu hỏi cá nhân — Đại số', ['T13', 'T14', 'T15'], 20, [],
+                            description='Đề mới tạo ở trạng thái nháp để kiểm tra chỉnh sửa.')
+    log('  ✓ Đã thêm đề mới: luyện tập đang mở, vào bằng mã và bản nháp')
     for s in rng.sample(students, 10):
         try:
             api.call(f"/exams/{final['id']}/follow", s, 'PUT')
@@ -686,7 +715,7 @@ def main():
     log(f'\nXong sau {time.time() - started:.0f}s. Tài khoản demo (mật khẩu chung: {PASSWORD}):')
     for key, (local, name, _) in TEACHERS.items():
         log(f'  Giáo viên  {email(local):<26} {name}')
-    log(f'  Học sinh   hs01@{DOMAIN} … hs24@{DOMAIN}  (hs01–hs12: lớp 12A1, hs13–hs24: lớp 12A2)')
+    log(f'  Người học  hs01@{DOMAIN} … hs24@{DOMAIN}  (hs01–hs12: Nhóm A, hs13–hs24: Nhóm B)')
     log(f"  Admin      {ENV.get('AUTH_BOOTSTRAP_EMAIL')} (mật khẩu trong .env)")
     if res.get('code'):
         log(f"  Mã đề 'Luyện tập — Sóng cơ': {res['code']}")

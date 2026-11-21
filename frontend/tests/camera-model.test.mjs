@@ -9,18 +9,18 @@ const { CameraRules, THRESHOLDS, distance, headPose, recorderMime } = await impo
 test('a single frame never reports; a sustained condition reports once per cooldown', () => {
   const r = new CameraRules()
   assert.deepEqual(r.observe({ at: 0, faces: 0 }), [])
-  assert.deepEqual(r.observe({ at: 2000, faces: 0 }), [])
-  const hit = r.observe({ at: 3000, faces: 0 })
-  assert.equal(hit.length, 1); assert.equal(hit[0].type, 'NO_FACE'); assert.equal(hit[0].detail.seconds, 3)
+  assert.deepEqual(r.observe({ at: 1000, faces: 0 }), [])
+  const hit = r.observe({ at: 1500, faces: 0 })
+  assert.equal(hit.length, 1); assert.equal(hit[0].type, 'NO_FACE'); assert.equal(hit[0].detail.seconds, 1.5)
   assert.deepEqual(r.observe({ at: 9000, faces: 0 }), [], 'cooldown')
-  assert.equal(r.observe({ at: 3000 + THRESHOLDS.cooldown, faces: 0 }).length, 1)
+  assert.equal(r.observe({ at: 1500 + THRESHOLDS.cooldown, faces: 0 }).length, 1)
 })
 
 test('a condition that stops resets its timer', () => {
   const r = new CameraRules()
   r.observe({ at: 0, faces: 0 }); r.observe({ at: 2500, faces: 1, distance: 0.3 })
   assert.deepEqual(r.observe({ at: 3500, faces: 0 }), [])
-  assert.equal(r.observe({ at: 6500, faces: 0 })[0].type, 'NO_FACE')
+  assert.equal(r.observe({ at: 3500 + THRESHOLDS.sustain.NO_FACE, faces: 0 })[0].type, 'NO_FACE')
 })
 
 test('identity, other people and looking away use their own thresholds', () => {

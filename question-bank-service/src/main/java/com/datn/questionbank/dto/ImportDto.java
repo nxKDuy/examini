@@ -41,7 +41,7 @@ public class ImportDto {
     public static final int AI_MAX_QUESTIONS = 20, AI_MAX_MATERIAL = 20000;
     /** Generate staged items with AI. material is optional knowledge text; examples come from the actor's own bank. */
     public record AiGenerateRequest(@NotBlank @Size(max = 500) String topic, @Size(max = AI_MAX_MATERIAL) String material,
-            @NotNull UUID categoryId, @Min(1) @Max(AI_MAX_QUESTIONS) Integer count,
+            UUID categoryId, @Min(1) @Max(AI_MAX_QUESTIONS) Integer count,
             @Size(min = 1, max = 7) List<@NotNull QuestionType> questionTypes, DifficultyLevel difficulty,
             @Pattern(regexp = "vi|en") String language, Boolean useBankExamples, Boolean useWebKnowledge,
             /** Bloom level: REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE or MIXED; null = no constraint. */

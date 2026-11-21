@@ -92,10 +92,11 @@ export default function QuestionListPage() {
     <div className="stack">
       <PageHeader
         title={admin ? tt('Câu hỏi') : tt('Kho cá nhân')}
-        description={admin ? tt('Soạn bản nháp, kích hoạt để dùng.') : tt('Soạn bản nháp, kích hoạt, gom thành bộ và lưu trữ. Để đăng câu hoặc bộ lên cộng đồng, dùng nút + ở Ngân hàng công khai.')}
+        description={admin ? tt('Soạn bản nháp, kích hoạt để dùng.') : tt('Tạo thủ công từng câu hoặc tạo nhiều câu bằng AI/nhập tài liệu; gom câu thành bộ để dùng lại và đăng công khai cùng nhau.')}
         actions={!admin && <>
           <Link to="/questions/imports" className="btn btn-secondary"><FileUp size={16} aria-hidden /> {tt('Nhập tài liệu')}</Link>
           <Link to="/questions/imports?new=ai" className="btn btn-secondary"><Sparkles size={16} aria-hidden /> {tt('Tạo bằng AI')}</Link>
+          <button type="button" className="btn btn-secondary" onClick={() => setParams({ view: 'sets' }, { replace: true })}><BookOpenCheck size={16} aria-hidden /> {tt('Gom thành bộ')}</button>
           <button type="button" className="btn btn-secondary" onClick={() => setExporting(true)}><Download size={16} aria-hidden /> {tt('Xuất')}</button>
           <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} aria-hidden /> {tt('Tạo câu hỏi')}</button>
         </>} />

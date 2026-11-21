@@ -15,10 +15,10 @@ import { Avatar } from '../../features/account/Avatar'
 import { useAvatarUrl, useProfile } from '../../features/account/accountApi'
 import { SWITCH_NOTICE_KEY } from '../../features/auth/crossTab'
 import { useLangStore, useT } from '../../lib/i18n'
+import { ExaminiLogo } from '../Logo'
 
 export function Brand() {
-  const t = useT()
-  return <NavLink to="/dashboard" className="brand" aria-label={t('EXAMINI, về trang tổng quan')}><span>EXAMINI</span></NavLink>
+  return <ExaminiLogo compact={true} to="/dashboard" />
 }
 
 export default function AppLayout() {

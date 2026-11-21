@@ -17,6 +17,8 @@ export interface AdminUser {
 }
 export interface AdminPage { content: AdminUser[]; totalElements: number; totalPages: number; number: number; size: number }
 export interface ResetLink { url: string; expiresAt: string; emailed: boolean }
+export interface AdminCreateRequest { email: string; fullName: string; role: 'STUDENT' | 'TEACHER' | 'ADMIN' }
+export interface AdminCreated { user: AdminUser; reset: ResetLink }
 
 /** Keeps the store's display name in step with the profile (the top bar reads it). */
 function syncName(p: Profile) {
@@ -55,6 +57,8 @@ export const accountApi = {
   reset: (token: string, newPassword: string) => api.post('/auth/password/reset', { token, newPassword }).then(() => undefined),
   adminUsers: (q: string, page: number, size = 20) => api.get<AdminPage>('/auth/admin/users', { params: { q, page, size } }).then(r => r.data),
   adminLock: (id: string, locked: boolean) => api.patch<AdminUser>(`/auth/admin/users/${id}`, { locked }).then(r => r.data),
+  adminRole: (id: string, role: 'STUDENT' | 'TEACHER' | 'ADMIN') => api.patch<AdminUser>(`/auth/admin/users/${id}/role`, { role }).then(r => r.data),
+  adminCreate: (body: AdminCreateRequest) => api.post<AdminCreated>('/auth/admin/users', body).then(r => r.data),
   adminResetLink: (id: string) => api.post<ResetLink>(`/auth/admin/users/${id}/password-reset`).then(r => r.data),
 }
 

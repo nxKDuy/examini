@@ -11,6 +11,8 @@ import com.datn.questionbank.repository.*;
 import com.datn.questionbank.security.*;
 import com.datn.questionbank.service.ai.AiDrafts;
 import com.datn.questionbank.service.ai.AiQuestionGenerator;
+import com.datn.questionbank.service.ai.AiGenerationCache;
+import com.datn.questionbank.service.ai.HuggingFaceDatasetClient;
 import com.datn.questionbank.service.ai.KnowledgeRetriever;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -53,12 +55,15 @@ public class QuestionImportService {
     private final TaskExecutor executor;
     private final TransactionTemplate tx;
     private final AiQuestionGenerator ai;
+    private final AiGenerationCache aiCache;
+    private final HuggingFaceDatasetClient huggingFace;
     private final KnowledgeRetriever knowledge;
     private final com.datn.questionbank.service.ai.AiKeyCheck keyCheck;
     /** Bank context sent to the AI: at most this many of the actor's own questions in the category. */
     static final int AI_EXAMPLES = 15;
     /** Duplicate check scope: at most this many of the actor's own questions in the category. */
     static final int AI_DUPLICATE_SCOPE = 2000;
+    static final int AI_BATCH_SIZE = 5;
 
     @Transactional
     public ImportJobResponse upload(MultipartFile file, UUID categoryId, DifficultyLevel defaultDifficulty, QuestionActor actor) {
@@ -223,7 +228,7 @@ public class QuestionImportService {
         policy.requireAuthor(actor);
         if (!ai.available()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình nguồn sinh câu hỏi nào");
         if (request == null || request.topic() == null || request.topic().isBlank()) throw bad("Nhập chủ đề");
-        if (request.categoryId() == null || !categories.existsById(request.categoryId())) throw bad("Danh mục không tồn tại");
+        if (request.categoryId() != null && !categories.existsById(request.categoryId())) throw bad("Danh mục không tồn tại");
         if (jobs.existsByOwnerUserIdAndFileKindAndStatus(actor.userId(), QuestionImportJob.FileKind.AI, Status.PROCESSING))
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Đang có một yêu cầu AI chưa xong; vui lòng đợi");
         int count = request.count() == null ? 5 : request.count();
@@ -235,8 +240,15 @@ public class QuestionImportService {
         String topic = request.topic().strip();
         String material = request.material() == null || request.material().isBlank() ? null : request.material().strip();
         if (material != null && material.length() > AI_MAX_MATERIAL) throw bad("Tài liệu tối đa " + AI_MAX_MATERIAL + " ký tự");
-        var examples = Boolean.FALSE.equals(request.useBankExamples()) ? List.<String>of() : ownContents(actor.userId(), request.categoryId(), AI_EXAMPLES);
-        var existing = ownContents(actor.userId(), request.categoryId(), AI_DUPLICATE_SCOPE);
+        var examples = Boolean.FALSE.equals(request.useBankExamples()) || request.categoryId() == null ? List.<String>of()
+                : ownContents(actor.userId(), request.categoryId(), AI_EXAMPLES, difficulty, types);
+        if (!Boolean.FALSE.equals(request.useBankExamples()) && types.contains(QuestionType.MULTIPLE_CHOICE)
+                && examples.size() < AI_EXAMPLES) {
+            var liveExamples = huggingFace.examples(Math.min(3, AI_EXAMPLES - examples.size()));
+            examples = concat(examples, liveExamples);
+        }
+        var existing = request.categoryId() == null ? List.<String>of()
+                : ownContents(actor.userId(), request.categoryId(), AI_DUPLICATE_SCOPE, null, List.of());
         boolean useWeb = material == null && !Boolean.FALSE.equals(request.useWebKnowledge()) && knowledge.webEnabled();
         var generation = new AiGeneration(topic, ai.model(), count, types, difficulty, language, material != null,
                 material == null ? 0 : material.length(), examples.size(), useWeb, List.of());
@@ -273,7 +285,15 @@ public class QuestionImportService {
             notes.addAll(k.warnings());
             sources = k.sources().stream().map(s -> new KnowledgeSource(s.title(), s.url())).toList();
             var grounded = prompt.withMaterial(k.text());
-            var result = ai.generate(grounded);
+            var cached = aiCache.get(grounded, ai.model());
+            AiQuestionGenerator.Result result;
+            if (cached.isPresent()) {
+                result = cached.get();
+                notes.add("Đã dùng kết quả AI đã lưu trong cache");
+            } else {
+                result = generateBatched(grounded);
+                aiCache.put(grounded, ai.model(), result);
+            }
             model = result.model();
             drafts = AiDrafts.build(result.candidates(), prompt.count(), prompt.difficulty(), existing);
             // Rule-based drafts are built from the material itself; only model output gets the cross-check.
@@ -302,11 +322,43 @@ public class QuestionImportService {
         });
     }
 
+    private AiQuestionGenerator.Result generateBatched(AiQuestionGenerator.Prompt prompt) {
+        if (prompt.count() <= AI_BATCH_SIZE) return ai.generate(prompt);
+        var candidates = new ArrayList<AiQuestionGenerator.Candidate>();
+        var warnings = new ArrayList<String>();
+        String model = null;
+        int remaining = prompt.count();
+        while (remaining > 0) {
+            int count = Math.min(AI_BATCH_SIZE, remaining);
+            var batchPrompt = new AiQuestionGenerator.Prompt(prompt.topic(), prompt.material(), prompt.examples(),
+                    count, prompt.types(), prompt.difficulty(), prompt.language(), prompt.cognitiveLevel());
+            var batch = ai.generate(batchPrompt);
+            candidates.addAll(batch.candidates());
+            warnings.addAll(batch.warnings());
+            if (model == null) model = batch.model();
+            else if (!Objects.equals(model, batch.model())) model = "mixed";
+            remaining -= count;
+        }
+        warnings.add("Đã chia yêu cầu thành " + ((prompt.count() + AI_BATCH_SIZE - 1) / AI_BATCH_SIZE) + " lô nhỏ");
+        return new AiQuestionGenerator.Result(candidates, warnings, model);
+    }
+
     /** The actor's own non-archived questions in a category, newest first (bank context and duplicate check). */
-    private List<String> ownContents(UUID owner, UUID category, int limit) {
-        return jdbc.queryForList("SELECT content FROM questions WHERE created_by=:owner AND category_id=:category AND status<>'ARCHIVED' "
-                + "ORDER BY updated_at DESC NULLS LAST, id LIMIT :limit",
-                new MapSqlParameterSource().addValue("owner", owner).addValue("category", category).addValue("limit", limit), String.class);
+    private List<String> ownContents(UUID owner, UUID category, int limit, DifficultyLevel difficulty, List<QuestionType> types) {
+        var params = new MapSqlParameterSource().addValue("owner", owner).addValue("category", category).addValue("limit", limit);
+        String difficultyOrder = "";
+        String typeOrder = "";
+        if (difficulty != null) {
+            params.addValue("difficulty", difficulty.name());
+            difficultyOrder = "CASE WHEN difficulty_level=:difficulty THEN 0 ELSE 1 END, ";
+        }
+        if (types != null && !types.isEmpty()) {
+            params.addValue("types", types.stream().map(Enum::name).toList());
+            typeOrder = "CASE WHEN question_type IN (:types) THEN 0 ELSE 1 END, ";
+        }
+        return jdbc.queryForList("SELECT content FROM questions WHERE created_by=:owner AND category_id IS NOT DISTINCT FROM :category AND status<>'ARCHIVED' "
+                + "ORDER BY " + difficultyOrder + typeOrder + "updated_at DESC NULLS LAST, id", params, String.class)
+                .stream().limit(limit).toList();
     }
     private static List<String> concat(List<String> a, List<String> b) { var all = new ArrayList<>(a); all.addAll(b); return all; }
 
@@ -425,12 +477,12 @@ public class QuestionImportService {
         event(job.getId(), null, actor.userId(), "DISCARDED", Map.of());
     }
 
-    /** Same rules as manual create (QuestionValidation) plus a required, existing category. */
+    /** Same rules as manual create (QuestionValidation); taxonomy is optional until activation. */
     void validate(QuestionImportItem item) {
         var errors = new ArrayList<ItemError>();
         Category category = null;
-        if (item.getCategoryId() == null) errors.add(new ItemError("CATEGORY_REQUIRED", "Chọn danh mục"));
-        else if ((category = categories.findById(item.getCategoryId()).orElse(null)) == null) errors.add(new ItemError("CATEGORY_NOT_FOUND", "Danh mục không tồn tại"));
+        if (item.getCategoryId() != null && (category = categories.findById(item.getCategoryId()).orElse(null)) == null)
+            errors.add(new ItemError("CATEGORY_NOT_FOUND", "Danh mục không tồn tại"));
         var options = options(item);
         boolean choice = item.getQuestionType() == QuestionType.MULTIPLE_CHOICE || item.getQuestionType() == QuestionType.TRUE_FALSE
                 || item.getQuestionType() == QuestionType.MULTIPLE_RESPONSE;

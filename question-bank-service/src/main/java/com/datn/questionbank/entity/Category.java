@@ -24,6 +24,9 @@ public class Category {
     @Column(nullable = false, length = 255)
     private String name;
 
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
+
     /** Cây danh mục: null = danh mục gốc */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_category_id")

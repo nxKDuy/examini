@@ -36,8 +36,8 @@ export default function CommandPalette({ audience }: { audience: Audience }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable=true]')
-      if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      const typing = (e.target instanceof HTMLElement) && e.target.closest('input, textarea, select, [contenteditable=true]')
+      if ((e.key?.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
         if (document.querySelector('.take-shell')) return // never during an exam
         e.preventDefault(); back.current = document.activeElement as HTMLElement; setOpen(o => !o)
       }

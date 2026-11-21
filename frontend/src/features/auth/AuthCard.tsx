@@ -2,6 +2,7 @@ import LanguageSwitch from '../../components/LanguageSwitch'
 import type { ReactNode } from 'react'
 import { CalendarClock, ClipboardCheck, ShieldCheck, Sparkles } from 'lucide-react'
 import { t, useT } from '../../lib/i18n'
+import { ExaminiLogo } from '../../components/Logo'
 
 const FEATURES = [
   { icon: Sparkles, title: 'Soạn đề bằng AI', text: 'Từ chủ đề, tài liệu Word/PDF/ảnh hoặc link; AI tự giải lại để kiểm tra đáp án.' },
@@ -28,7 +29,7 @@ export function AuthCard({ title, subtitle, children, footer }: { title: string;
         <div className="auth-card">
           <section className="card" style={{ background: '#fff' }}>
             <div className="spread" style={{ padding: '14px 24px', borderBottom: '1px solid #000' }}>
-              <span style={{ fontSize: '1.45rem', letterSpacing: '0.02em' }}>EXAMINI</span>
+              <ExaminiLogo compact />
               <LanguageSwitch />
             </div>
             <div className="stack-lg" style={{ padding: 24 }}>

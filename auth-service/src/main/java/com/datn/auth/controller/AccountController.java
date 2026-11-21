@@ -73,6 +73,16 @@ public class AccountController {
         return accounts.setLocked(me(a), id, body.locked());
     }
 
+    @PatchMapping("/admin/users/{id}/role") @Operation(summary = "Quản trị: đổi vai trò hệ thống")
+    public AdminUser setRole(@RequestHeader("Authorization") String a, @PathVariable UUID id, @Valid @RequestBody AdminRoleUpdate body) {
+        return accounts.setRole(me(a), id, body.role());
+    }
+
+    @PostMapping("/admin/users") @Operation(summary = "Quản trị: tạo tài khoản mới")
+    public AdminCreated createUser(@RequestHeader("Authorization") String a, @Valid @RequestBody AdminCreateRequest body) {
+        return accounts.createUser(me(a), body);
+    }
+
     @PostMapping("/admin/users/{id}/password-reset") @Operation(summary = "Quản trị: tạo liên kết đặt lại mật khẩu")
     public ResetLink resetLink(@RequestHeader("Authorization") String a, @PathVariable UUID id) { return accounts.resetLink(me(a), id); }
 }

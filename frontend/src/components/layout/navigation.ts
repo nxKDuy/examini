@@ -38,11 +38,13 @@ export function navigationFor(audience: Audience): NavGroup[] {
   }
   return [
     { items: [overview] },
-    { label: t('Quản trị'), items: [{ to: '/admin/stats', label: t('Thống kê'), icon: BarChart3 }, { to: '/admin/users', label: t('Người dùng'), icon: Users }, { to: '/questions', label: t('Câu hỏi'), icon: ShieldCheck }, publicBank, organizations] },
-    { label: t('Khảo thí'), items: [
-      { to: '/calendar', label: t('Lịch thi'), icon: CalendarDays },
+    { label: t('Quản trị'), items: [
+      { to: '/admin/stats', label: t('Thống kê'), icon: BarChart3 },
+      { to: '/admin/users', label: t('Người dùng'), icon: Users },
+    ] },
+    { label: t('Nội dung và khảo thí'), items: [
+      { to: '/questions', label: t('Câu hỏi'), icon: ShieldCheck },
       { to: '/exams', label: t('Đề thi'), icon: FileText },
-      { to: '/grading', label: t('Chấm bài'), icon: ClipboardCheck },
     ] },
   ]
 }
@@ -58,7 +60,7 @@ export const DOCK_SLOTS = 5
 export const DOCK_PRIORITY: Record<Audience, string[]> = {
   STUDENT: ['/dashboard', '/my-exams', '/progress', '/calendar'],
   TEACHER: ['/dashboard', '/calendar', '/exams', '/grading'],
-  ADMIN: ['/dashboard', '/questions', '/exams', '/grading'],
+  ADMIN: ['/dashboard', '/admin/stats', '/admin/users', '/exams'],
 }
 export function dockFor(audience: Audience): { dock: NavItem[]; more: NavItem[] } {
   const items = navigationItems(audience)

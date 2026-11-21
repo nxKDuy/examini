@@ -103,6 +103,22 @@ class HttpProvidersTest {
         assertNull(new KnowledgeRetriever(new WikipediaClient(base + "/w/api.php", "x"), false).retrieve("nước", null, "vi", true).text(), "disabled on the server");
     }
 
+    @Test void tavilySearchBuildsKnowledgeAndFallsBackWithoutKey() {
+        responses.put("/tavily", new String[]{"200", "{\"answer\":\"Java là ngôn ngữ lập trình.\",\"results\":[{\"title\":\"Java Docs\",\"url\":\"https://docs.example/java\",\"content\":\"Tài liệu Java.\"}]}", null});
+        var tavily = new TavilyClient("key", base + "/tavily", 2000);
+        var found = tavily.search("Java", "vi");
+        assertNull(found.warning());
+        assertEquals(1, found.pages().size());
+        assertEquals("Java Docs", found.pages().getFirst().title());
+
+        var retriever = new KnowledgeRetriever(new WikipediaClient(base + "/w/api.php", "x"), tavily, true);
+        var knowledge = retriever.retrieve("Java", null, "vi", true);
+        assertTrue(knowledge.text().contains("Tavily – tổng hợp"));
+        assertTrue(knowledge.sources().stream().anyMatch(s -> "https://docs.example/java".equals(s.url())));
+
+        assertFalse(new TavilyClient("", base + "/tavily", 2000).available());
+    }
+
     @Test void openAiCompatibleSuccessFallbackRateLimitAndCheck() {
         var g = new OpenAiCompatibleQuestionGenerator(base + "/openai/v1/", "sk-free", "llama-3.3-70b-versatile", 10);
         assertTrue(g.available());

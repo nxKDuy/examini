@@ -9,10 +9,11 @@ question-bank:
   # AI question generation; blank key disables it (GET /question-imports/ai/status → available=false).
   ai:
     gemini-api-key: ${GEMINI_API_KEY:}
-    gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
     timeout-seconds: ${QB_AI_TIMEOUT_SECONDS:120}
     # Fallback order; "local" (rule-based, no network) keeps generation working when every LLM is down or out of quota.
-    providers: ${QB_AI_PROVIDERS:gemini,openai,ollama,local}
+    providers: ${QB_AI_PROVIDERS:openai,gemini,local}
+    cache-ttl-minutes: ${QB_AI_CACHE_TTL_MINUTES:180}
     # Any OpenAI-compatible API (free tiers: Groq, OpenRouter ":free" models, Mistral, Cerebras, GitHub Models; or
     # a local LM Studio / vLLM). Blank URL or model = skipped.
     openai-url: ${AI_OPENAI_URL:}
@@ -26,6 +27,13 @@ question-bank:
     ollama-timeout-seconds: ${OLLAMA_TIMEOUT_SECONDS:300}
     # Without teacher material, fetch encyclopedic knowledge (Wikipedia) for the topic.
     web-knowledge: ${QB_AI_WEB_KNOWLEDGE:true}
+    tavily-api-key: ${TAVILY_API_KEY:}
+    tavily-base-url: ${TAVILY_BASE_URL:https://api.tavily.com/search}
+    tavily-timeout-ms: ${TAVILY_TIMEOUT_MS:7000}
+    huggingface-dataset: ${HUGGINGFACE_DATASET:tridm/VMLU}
+    huggingface-config: ${HUGGINGFACE_CONFIG:default}
+    huggingface-split: ${HUGGINGFACE_SPLIT:train}
+    huggingface-timeout-ms: ${HUGGINGFACE_TIMEOUT_MS:6000}
 auth:
   service:
     url: ${AUTH_SERVICE_URL:http://localhost:8081}
@@ -50,6 +58,11 @@ spring:
     username: datn
     password: ${POSTGRES_PASSWORD:datn_secret}
     driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:

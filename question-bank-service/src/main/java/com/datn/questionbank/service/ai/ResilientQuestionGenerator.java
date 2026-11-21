@@ -31,7 +31,7 @@ public class ResilientQuestionGenerator implements AiQuestionGenerator {
     interface Sleeper { void sleep(Duration d) throws InterruptedException; }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public ResilientQuestionGenerator(List<AiProvider> providers, @Value("${question-bank.ai.providers:gemini,openai,ollama,local}") String order) {
+    public ResilientQuestionGenerator(List<AiProvider> providers, @Value("${question-bank.ai.providers:openai,gemini,local}") String order) {
         this(providers, order, Clock.systemUTC(), d -> Thread.sleep(d.toMillis()));
     }
     ResilientQuestionGenerator(List<AiProvider> providers, String order, Clock clock, Sleeper sleeper) {

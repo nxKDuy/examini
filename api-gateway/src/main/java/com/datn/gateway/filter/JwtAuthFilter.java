@@ -41,6 +41,9 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
             "/auth-service/auth/login", "/auth-service/auth/register", "/auth-service/auth/refresh", "/auth-service/auth/google",
             "/auth-service/auth/password/forgot", "/auth-service/auth/password/reset"
     );
+    private static final java.util.regex.Pattern PUBLIC_READ_PATH = java.util.regex.Pattern.compile(
+            "/public-questions(?:/taxonomy|/[A-Za-z0-9-]+)?(?:/)?"
+    );
     private static final Set<String> ROLES = Set.of("STUDENT", "TEACHER", "ADMIN");
     private static final Set<String> PERSONAS = Set.of("STUDENT", "TEACHER");
     private static final Set<String> PRIVILEGES = Set.of("NONE", "ADMIN");
@@ -63,6 +66,12 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
             ServerWebExchange sanitized = stripIdentityHeaders(exchange);
             if (isPublicAuthRequest(exchange)) {
                 return chain.filter(sanitized);
+            }
+            if (isPublicReadRequest(exchange)) {
+                String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+                if (authHeader == null || !authHeader.startsWith("Bearer ") || authHeader.length() == 7) {
+                    return chain.filter(sanitized);
+                }
             }
 
             String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);

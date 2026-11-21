@@ -59,11 +59,12 @@ public class ScheduleService {
         if((exam.getStatus()==Exam.Status.DRAFT || exam.getStatus()==Exam.Status.PUBLISHED) && hasStarted)
             throw ExamCore.error(409,"SCHEDULE_LOCKED_AFTER_STUDENT_START");
         if(exam.getStatus()==Exam.Status.OPEN) {
-            if(!Objects.equals(start,exam.getStartAt()) || !zone.getId().equals(exam.getTimezone()) || request.autoOpen()!=exam.isAutoOpen() ||
-                    request.autoClose()!=exam.isAutoClose() || !reminders.equals(exam.getReminderOffsetsMinutes()))
-                throw ExamCore.error(409,"OPEN_EXAM_ONLY_END_AT_AND_UNSTARTED_DEADLINE_RULE_MAY_CHANGE");
-            if(exam.getEndAt()==null || end==null || end.isBefore(exam.getEndAt()))throw ExamCore.error(409,"OPEN_EXAM_END_AT_MUST_EXTEND");
-            if(request.deadlineRule()!=exam.getDeadlineRule() && hasStarted)throw ExamCore.error(409,"DEADLINE_RULE_LOCKED_AFTER_STUDENT_START");
+            if(hasStarted) {
+                if(exam.getEndAt()==null || end==null || end.isBefore(exam.getEndAt()))
+                    throw ExamCore.error(409,"OPEN_EXAM_END_AT_MUST_EXTEND");
+                if(request.deadlineRule()!=exam.getDeadlineRule())
+                    throw ExamCore.error(409,"DEADLINE_RULE_LOCKED_AFTER_STUDENT_START");
+            }
         }
         if(exam.getStatus()!=Exam.Status.DRAFT && (request.reason()==null || request.reason().isBlank()))
             throw ExamCore.error(400,"Reason required for a published schedule change");
@@ -101,7 +102,7 @@ public class ScheduleService {
         if(from==null || to==null || !from.isBefore(to) || Duration.between(from,to).compareTo(Duration.ofDays(366))>0)
             throw ExamCore.error(400,"Calendar range must be positive and no longer than 366 days");
         if(pageable.getPageSize()>100)throw ExamCore.error(400,"Calendar page size cannot exceed 100");
-        boolean teacher="TEACHER".equals(role);
+        boolean teacher=Set.of("TEACHER","ADMIN").contains(role);
         Page<Exam> page=teacher?exams.findTeacherCalendar(actor,from,to,includeUnscheduled,pageable):
                 exams.findStudentCalendar(actor,from,to,includeUnscheduled,List.of(Exam.Status.PUBLISHED,Exam.Status.OPEN,Exam.Status.CLOSED),pageable);
         // Two batched queries for the whole page instead of per-item participant lookups.
@@ -219,7 +220,7 @@ public class ScheduleService {
         } catch(DateTimeException ex) {throw ExamCore.error(400,"timezone must be an IANA region or UTC");}
     }
     private static LocalDateTime localUtc(Instant value){return value==null?null:LocalDateTime.ofInstant(value,ZoneOffset.UTC);}
-    private ScheduleDto.Response response(Exam e){return new ScheduleDto.Response(e.getId(),e.getStartAt(),e.getEndAt(),e.getTimezone(),e.getDeadlineRule(),e.isAutoOpen(),e.isAutoClose(),List.copyOf(e.getReminderOffsetsMinutes()),e.getScheduleRevision(),e.getLifecycleRevision(),clock.instant());}
+    private ScheduleDto.Response response(Exam e){return new ScheduleDto.Response(e.getId(),e.getStartAt(),e.getEndAt(),e.getTimezone(),e.getDeadlineRule(),e.isAutoOpen(),e.isAutoClose(),List.copyOf(e.getReminderOffsetsMinutes()),e.getScheduleRevision(),e.getLifecycleRevision(),hasStarted(e),clock.instant());}
     private static ScheduleDto.ScheduleState state(Exam e){return new ScheduleDto.ScheduleState(e.getStartAt(),e.getEndAt(),e.getTimezone(),e.getDeadlineRule(),e.isAutoOpen(),e.isAutoClose(),List.copyOf(e.getReminderOffsetsMinutes()));}
     public static String changeType(Instant oldStart,Instant oldEnd,Instant start,Instant end) {
         boolean wasScheduled=oldStart!=null||oldEnd!=null,nowScheduled=start!=null||end!=null;

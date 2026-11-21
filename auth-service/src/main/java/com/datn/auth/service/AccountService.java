@@ -149,6 +149,74 @@ public class AccountService {
         return adminView(users.save(u));
     }
 
+    @Transactional
+    public AdminUser setRole(UUID actor, UUID target, String requestedRole) {
+        admin(actor);
+        if (actor.equals(target)) throw error(HttpStatus.BAD_REQUEST, "Không thể tự đổi vai trò của chính mình");
+        User u = user(target);
+        if (u.getSystemPrivilege() == User.SystemPrivilege.ADMIN)
+            throw error(HttpStatus.BAD_REQUEST, "Không thể đổi vai trò tài khoản quản trị hệ thống");
+        String role = requestedRole == null ? "" : requestedRole.strip().toUpperCase(Locale.ROOT);
+        if (!Set.of("STUDENT", "TEACHER", "ADMIN").contains(role))
+            throw error(HttpStatus.BAD_REQUEST, "Vai trò phải là STUDENT, TEACHER hoặc ADMIN");
+        if ("ADMIN".equals(role)) {
+            u.setRole(User.Role.ADMIN);
+            u.setPersonalPersona(null);
+            u.setSystemPrivilege(User.SystemPrivilege.ADMIN);
+        } else if ("TEACHER".equals(role)) {
+            u.setRole(User.Role.TEACHER);
+            u.setPersonalPersona(User.Persona.TEACHER);
+            u.setSystemPrivilege(User.SystemPrivilege.NONE);
+        } else {
+            u.setRole(User.Role.STUDENT);
+            u.setPersonalPersona(User.Persona.STUDENT);
+            u.setSystemPrivilege(User.SystemPrivilege.NONE);
+        }
+        return adminView(users.save(u));
+    }
+
+    @Transactional
+    public AdminCreated createUser(UUID actor, AdminCreateRequest req) {
+        admin(actor);
+        String email = req.email().strip().toLowerCase(Locale.ROOT);
+        String fullName = req.fullName().strip();
+        String role = req.role().strip().toUpperCase(Locale.ROOT);
+        if (!Set.of("STUDENT", "TEACHER", "ADMIN").contains(role))
+            throw error(HttpStatus.BAD_REQUEST, "Vai trò phải là STUDENT, TEACHER hoặc ADMIN");
+        if (users.existsByEmail(email))
+            throw error(HttpStatus.CONFLICT, "Email đã tồn tại");
+        User.Role userRole;
+        User.Persona persona;
+        User.SystemPrivilege privilege;
+        if ("ADMIN".equals(role)) {
+            userRole = User.Role.ADMIN;
+            persona = null;
+            privilege = User.SystemPrivilege.ADMIN;
+        } else if ("TEACHER".equals(role)) {
+            userRole = User.Role.TEACHER;
+            persona = User.Persona.TEACHER;
+            privilege = User.SystemPrivilege.NONE;
+        } else {
+            userRole = User.Role.STUDENT;
+            persona = User.Persona.STUDENT;
+            privilege = User.SystemPrivilege.NONE;
+        }
+        User u = User.builder()
+                .email(email)
+                .fullName(fullName)
+                .role(userRole)
+                .personalPersona(persona)
+                .systemPrivilege(privilege)
+                .passwordSet(false)
+                .passwordHash(passwords.encode(UUID.randomUUID().toString()))
+                .build();
+        u = users.save(u);
+        var link = resets.create(u);
+        boolean emailed = mailer.send(email, "EXAMINI - Tài khoản đã được tạo",
+                "Xin chào %s,\n\nQuản trị viên đã tạo tài khoản EXAMINI cho bạn.\nHãy đặt mật khẩu trong 30 phút qua liên kết sau:\n%s\n\nKhông chia sẻ liên kết này.".formatted(fullName, link.url()));
+        return new AdminCreated(adminView(u), new ResetLink(link.url(), link.expiresAt(), emailed));
+    }
+
     /** A reset link the admin can hand over (and that is emailed when SMTP is set up). */
     @Transactional
     public ResetLink resetLink(UUID actor, UUID target) {

@@ -89,13 +89,20 @@ test('validation: ordering, rule needs endAt, auto flags, reminders, reason afte
   assert.equal(m.toInput({ ...changed, reason: ' Dời  ' }, s).reason, 'Dời')
 })
 
-test('OPEN exams: only extending endAt is allowed', () => {
-  const s = sched({ scheduleRevision: 2, startAt: '2030-01-02T01:00:00Z', endAt: '2030-01-02T03:00:00Z' })
+test('OPEN exams: started exams only allow extending endAt', () => {
+  const s = sched({ scheduleRevision: 2, startAt: '2030-01-02T01:00:00Z', endAt: '2030-01-02T03:00:00Z', hasStarted: true })
   const base = m.initForm(s)
   assert.ok(m.validateForm({ ...base, end: m.setWall('2030-01-02T09:00', base.tz), reason: 'x' }, s, 'OPEN').some(x => /kéo dài/.test(x)))
   assert.deepEqual(m.validateForm({ ...base, end: m.setWall('2030-01-02T12:00', base.tz), reason: 'Kéo dài thêm 1 giờ' }, s, 'OPEN'), [])
-  const noEnd = sched({ scheduleRevision: 2, startAt: '2030-01-02T01:00:00Z' })
-  assert.ok(m.validateForm({ ...m.initForm(noEnd), end: m.setWall('2030-01-02T12:00', 'Asia/Ho_Chi_Minh'), reason: 'x' }, noEnd, 'OPEN').some(x => /không thêm giờ kết thúc/.test(x)))
+  const noEnd = sched({ scheduleRevision: 2, startAt: '2030-01-02T01:00:00Z', hasStarted: true })
+  assert.ok(m.validateForm({ ...m.initForm(noEnd), end: m.setWall('2030-01-02T12:00', 'Asia/Ho_Chi_Minh'), reason: 'x' }, noEnd, 'OPEN').length === 0)
+})
+
+test('OPEN exams with no started attempt allow adding an end time and moving the start', () => {
+  const s = sched({ scheduleRevision: 2, startAt: '2030-01-02T01:00:00Z', hasStarted: false })
+  const base = m.initForm(s)
+  const changed = { ...base, start: m.setWall('2030-01-02T05:00', base.tz), end: m.setWall('2030-01-02T12:00', base.tz), reason: 'Bổ sung khung giờ thi' }
+  assert.deepEqual(m.validateForm(changed, s, 'OPEN'), [])
 })
 
 test('reminder helpers: labels, limits, custom units, send times', () => {

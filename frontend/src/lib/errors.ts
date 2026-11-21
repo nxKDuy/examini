@@ -113,6 +113,7 @@ export function errorInfo(error: unknown): ApiErrorInfo {
   const data = e?.response?.data
   const detail = data?.detail || data?.message
   if (!e?.response) {
+    if (error instanceof Error && error.message) return { status: 0, message: error.message }
     return { status: 0, message: t('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.') }
   }
   if (detail && UPSTREAM_GENERIC.test(detail)) {

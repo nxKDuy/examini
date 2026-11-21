@@ -282,7 +282,7 @@ public class MultiBankService {
         return publicResponse(p,actor);
     }
     public Page<?> publicTaxonomy(PublicTaxonomyKind kind,String text,UUID subjectId,Pageable page,QuestionActor actor) {
-        if(actor.internal()||actor.userId()==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Yêu cầu tài khoản người dùng");
+        if(actor.internal())throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Yêu cầu tài khoản người dùng");
         bounds(page);
         if(text!=null&&text.length()>100)throw bad("text tối đa 100 ký tự");
         String term=text==null?"":text.trim().toLowerCase(Locale.ROOT);

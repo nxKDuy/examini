@@ -21,7 +21,7 @@ export interface ImportJob {
 export interface AiProviderInfo { name: string; model: string; available: boolean; coolingDown: boolean }
 export interface AiStatus { available: boolean; model: string | null; maxQuestions: number; maxMaterialChars: number; providers?: AiProviderInfo[]; webKnowledge?: boolean }
 export interface AiGenerateRequest {
-  topic: string; material?: string; categoryId: string; count: number; questionTypes: QuestionType[]
+  topic: string; material?: string; categoryId?: string; count: number; questionTypes: QuestionType[]
   difficulty: Difficulty; language: 'vi' | 'en'; useBankExamples: boolean; useWebKnowledge: boolean
   /** Bloom level (REMEMBER … CREATE or MIXED); omitted = no constraint. */
   cognitiveLevel?: CognitiveLevel

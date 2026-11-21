@@ -19,7 +19,7 @@ public final class ScheduleDto {
     public record Response(UUID examId,Instant startAt,Instant endAt,String timezone,
                            Exam.DeadlineRule deadlineRule,boolean autoOpen,boolean autoClose,
                            List<Integer> reminderOffsetsMinutes,long scheduleRevision,
-                           long lifecycleRevision,Instant serverNow) {}
+                           long lifecycleRevision,boolean hasStarted,Instant serverNow) {}
     public record Admission(UUID admissionId,long scheduleRevision,Instant startedAt,Instant deadlineAt) {}
     public record Reservation(UUID examId,UUID admissionId,long scheduleRevision) {}
     public record Progress(UUID userId,boolean started,boolean submitted) {}

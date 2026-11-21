@@ -39,13 +39,12 @@ export const lowConfidenceShown = (i: Pick<ImportItem, 'confidence' | 'source' |
 /** Where an item came from, for list rows and the raw-text summary. */
 export const sourceText = (i: Pick<ImportItem, 'source' | 'flags'>) => isAi(i) ? 'AI' : t('trang {0}', { 0: i.source.page ?? '?' })
 
-export interface AiForm { topic: string; categoryId: string; count: number; questionTypes: string[]; material: string }
+export interface AiForm { topic: string; categoryId?: string; count: number; questionTypes: string[]; material: string }
 /** Client-side checks mirror the provider limits; the server re-validates everything. */
 export function aiProblems(f: AiForm, maxQuestions = 20, maxMaterial = 20000) {
   const p: Partial<Record<'topic' | 'categoryId' | 'count' | 'questionTypes' | 'material', string>> = {}
   if (!f.topic.trim()) p.topic = t('Nhập chủ đề hoặc mục tiêu kiến thức.')
   else if (f.topic.trim().length > 500) p.topic = t('Chủ đề tối đa 500 ký tự.')
-  if (!f.categoryId) p.categoryId = t('Chọn danh mục cho các câu được tạo.')
   if (!Number.isInteger(f.count) || f.count < 1 || f.count > maxQuestions) p.count = t('Số câu từ 1 đến {0}.', { 0: maxQuestions })
   if (!f.questionTypes.length) p.questionTypes = t('Chọn ít nhất một loại câu hỏi.')
   if (f.material.length > maxMaterial) p.material = t('Tài liệu tối đa {0} ký tự.', { 0: maxMaterial })

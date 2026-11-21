@@ -35,5 +35,10 @@ public final class AccountDto {
                             boolean locked, Instant lockedAt, boolean googleLinked, boolean passwordSet, LocalDateTime createdAt, Instant lastLoginAt) {}
     public record AdminPage(List<AdminUser> content, long totalElements, int totalPages, int number, int size) {}
     public record AdminUpdate(@NotNull Boolean locked) {}
+    public record AdminRoleUpdate(@NotNull String role) {}
     public record ResetLink(String url, Instant expiresAt, boolean emailed) {}
+    public record AdminCreateRequest(@NotBlank @Email @Size(max = 255) String email,
+                                     @NotBlank @Size(max = 255) String fullName,
+                                     @NotNull String role) {}
+    public record AdminCreated(AdminUser user, ResetLink reset) {}
 }

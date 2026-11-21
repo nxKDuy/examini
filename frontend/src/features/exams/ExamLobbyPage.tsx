@@ -122,7 +122,9 @@ export default function ExamLobbyPage() {
       <div className="stack-lg lobby-main">
       {finishedId && (
         <Notice tone="success" title={tt('Lượt gần nhất đã kết thúc')} action={<Link to={`/exam/result/${finishedId}`} className="btn btn-secondary btn-sm"><FileCheck2 size={16} aria-hidden /> {tt('Xem kết quả')}</Link>}>
-          {tt('Lượt gần nhất của bạn đã được nộp.')}
+          {tt('Lượt gần nhất của bạn đã được nộp.')}{a.attemptsRemaining !== null && a.attemptsRemaining > 0
+            ? ` ${tt('Bạn có thể làm lượt tiếp theo ngay; nếu còn câu tự luận, không cần chờ giáo viên chấm trước để bắt đầu lượt mới.')}`
+            : ` ${tt('Bạn đã hết lượt làm bài cho kỳ thi này.')}`}
         </Notice>
       )}
       {mine && revoked && <RevokedNotice mine={mine} />}

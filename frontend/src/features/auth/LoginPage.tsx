@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
 import { authApi } from './authApi'
 import { errorInfo } from '../../lib/errors'
@@ -13,6 +13,7 @@ export default function LoginPage() {
   useT()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
   const [form, setForm] = useState({ email: '', password: '' })
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -22,7 +23,11 @@ export default function LoginPage() {
 
   const goOn = () => {
     const from = location.state?.from
-    navigate(typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard', { replace: true })
+    const requested = searchParams.get('redirect')
+    const target = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//')
+      ? from
+      : requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard'
+    navigate(target, { replace: true })
   }
 
   async function handleSubmit(e: FormEvent) {

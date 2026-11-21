@@ -1,0 +1,8 @@
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-vie tesseract-ocr-data-eng
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN mkdir -p /data/question-media && chown -R appuser:appgroup /data
+COPY question-bank-service/target/*.jar app.jar
+USER appuser
+ENTRYPOINT ["java", "-jar", "app.jar"]

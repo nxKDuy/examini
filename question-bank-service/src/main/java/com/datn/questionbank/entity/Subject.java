@@ -25,6 +25,9 @@ public class Subject {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
+
     @OneToMany(mappedBy = "subject", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Category> categories = new ArrayList<>();

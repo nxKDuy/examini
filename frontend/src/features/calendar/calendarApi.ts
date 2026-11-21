@@ -17,6 +17,7 @@ export interface Availability extends Omit<CalendarItem, 'relation' | 'participa
 export interface Schedule {
   examId: string; startAt: string | null; endAt: string | null; timezone: string; deadlineRule: DeadlineRule
   autoOpen: boolean; autoClose: boolean; reminderOffsetsMinutes: number[]; scheduleRevision: number; lifecycleRevision: number; serverNow: string
+  hasStarted: boolean
 }
 export interface ScheduleInput {
   startAt: string | null; endAt: string | null; timezone: string; deadlineRule: DeadlineRule

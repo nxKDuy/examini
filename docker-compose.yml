@@ -197,16 +197,22 @@ services:
       QUESTION_BANK_IDENTITY_TOKEN: ${QUESTION_BANK_IDENTITY_TOKEN:-}
       ORGANIZATION_SERVICE_URL: http://organization-service:8088
       ORG_AUTHZ_QB_TOKEN: ${ORG_AUTHZ_QB_TOKEN:-}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
-      QB_AI_PROVIDERS: ${QB_AI_PROVIDERS:-gemini,openai,ollama,local}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      QB_AI_PROVIDERS: ${QB_AI_PROVIDERS:-openai,gemini,local}
       AI_OPENAI_URL: ${AI_OPENAI_URL:-}
       AI_OPENAI_KEY: ${AI_OPENAI_KEY:-}
       AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-}
       QB_AI_VERIFY_KEYS: ${QB_AI_VERIFY_KEYS:-true}
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
       QB_AI_WEB_KNOWLEDGE: ${QB_AI_WEB_KNOWLEDGE:-true}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      TAVILY_BASE_URL: ${TAVILY_BASE_URL:-https://api.tavily.com/search}
+      HUGGINGFACE_DATASET: ${HUGGINGFACE_DATASET:-tridm/VMLU}
+      HUGGINGFACE_CONFIG: ${HUGGINGFACE_CONFIG:-default}
+      HUGGINGFACE_SPLIT: ${HUGGINGFACE_SPLIT:-train}
       QB_MEDIA_DIR: /data/question-media
     volumes:
       - question_media:/data/question-media
@@ -319,12 +325,10 @@ services:
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_secret}
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       AI_OPENAI_URL: ${AI_OPENAI_URL:-}
       AI_OPENAI_KEY: ${AI_OPENAI_KEY:-}
       AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-}
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
       JWT_SECRET: ${JWT_SECRET}
       EXAM_INTERNAL_TOKEN: ${EXAM_INTERNAL_TOKEN}
     depends_on:
@@ -355,12 +359,10 @@ services:
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       JWT_SECRET: ${JWT_SECRET}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       AI_OPENAI_URL: ${AI_OPENAI_URL:-}
       AI_OPENAI_KEY: ${AI_OPENAI_KEY:-}
       AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-}
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
       ANALYTICS_EXAM_PERMISSION_TOKEN: ${ANALYTICS_EXAM_PERMISSION_TOKEN:-}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-datn}
@@ -425,17 +427,6 @@ services:
       retries: 5
       start_period: 240s
 
-  # Optional self-hosted model for AI question generation (needs ~8 GB RAM for a 7B model).
-  # Start: docker compose --profile ai up -d ollama && docker exec datn-ollama ollama pull qwen2.5:7b-instruct
-  # Then set OLLAMA_URL=http://ollama:11434 in .env and restart question-bank-service.
-  ollama:
-    image: ollama/ollama:latest
-    container_name: datn-ollama
-    profiles: ["ai"]
-    restart: unless-stopped
-    volumes:
-      - ollama_data:/root/.ollama
-
   # Web app: the built SPA behind nginx; the API is proxied under /api (same origin, no CORS).
   frontend:
     build:
@@ -451,7 +442,6 @@ services:
         condition: service_healthy
 
 volumes:
-  ollama_data:
   camera_data:
   question_media:
   answer_audio:

@@ -40,11 +40,14 @@ public class QuestionAuthentication extends OncePerRequestFilter {
         try {
             String auth = singleHeader(request, "Authorization"), service = singleHeader(request, "X-Service-Token");
             if (auth != null && service != null) throw unauthorized();
-            actor = service != null ? serviceActor(request, service) : userActor(auth);
+            if (service != null) actor = serviceActor(request, service);
+            else if (auth != null) actor = userActor(auth);
+            else if (isPublicRead(request)) actor = guestActor();
+            else throw unauthorized();
             String path = path(request);
             if ((path.startsWith("/categories") || path.startsWith("/subjects"))
-                    && !Set.of("GET", "HEAD").contains(request.getMethod()) && !actor.admin())
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ ADMIN quản lý môn học/danh mục");
+                    && !Set.of("GET", "HEAD").contains(request.getMethod()) && !actor.author())
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ giáo viên hoặc ADMIN được quản lý taxonomy cá nhân");
         } catch (ResponseStatusException error) {
             response.setStatus(error.getStatusCode().value()); response.setCharacterEncoding("UTF-8"); response.setContentType("application/problem+json");
             json.writeValue(response.getOutputStream(), ProblemDetail.forStatusAndDetail(error.getStatusCode(), error.getReason()));
@@ -52,6 +55,15 @@ public class QuestionAuthentication extends OncePerRequestFilter {
         }
         request.setAttribute(QuestionActor.class.getName(), actor);
         chain.doFilter(request, response);
+    }
+    private boolean isPublicRead(HttpServletRequest request) {
+        if (!"GET".equals(request.getMethod())) return false;
+        String path = path(request);
+        return "/public-questions".equals(path) || "/public-questions/taxonomy".equals(path)
+                || (path.startsWith("/public-questions/") && path.length() > "/public-questions/".length());
+    }
+    private QuestionActor guestActor() {
+        return new QuestionActor(null, "GUEST", false, "NONE");
     }
     private QuestionActor userActor(String auth) {
         if (auth == null || !auth.startsWith("Bearer ") || jwtSecret.isBlank()) throw unauthorized();
