@@ -54,7 +54,12 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
   /** Ask for the camera and load the face models. */
   const start = useCallback(async () => {
     setError('')
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setStatus('unsupported'); return }
+    window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: true } }))
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setStatus('unsupported')
+      window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: false } }))
+      return
+    }
     setStatus('starting')
     let media: MediaStream
     try {
@@ -63,6 +68,7 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
       const name = (e as DOMException)?.name
       setStatus(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error')
       setError(name === 'NotFoundError' ? 'NOT_FOUND' : name ?? 'UNKNOWN')
+      window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: false } }))
       return
     }
     const el = document.createElement('video')
@@ -72,8 +78,15 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
     streamRef.current = media
     setStream(media)
     setStatus('loading')
-    try { await loadFaceEngine() } catch { setStatus('error'); setError('MODELS'); media.getTracks().forEach(t => t.stop()); return }
+    try { await loadFaceEngine() } catch {
+      setStatus('error')
+      setError('MODELS')
+      media.getTracks().forEach(t => t.stop())
+      window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: false } }))
+      return
+    }
     setStatus(reference.current ? 'active' : 'enroll')
+    window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: false } }))
   }, [])
 
   const record = useCallback((media: MediaStream) => {

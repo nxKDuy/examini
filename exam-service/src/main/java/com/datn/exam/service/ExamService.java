@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.Random;
@@ -34,6 +35,10 @@ public class ExamService {
 
     public Page<ExamDto.Response> getExamsByCreator(UUID createdBy, Pageable pageable) {
         return repo.findVisible(createdBy, pageable).map(ExamDto.Response::from);
+    }
+
+    public Page<ExamDto.Response> getAllExams(Pageable pageable) {
+        return repo.findAll(pageable).map(ExamDto.Response::from);
     }
 
     public ExamDto.Response getById(UUID id) {
@@ -92,6 +97,31 @@ public class ExamService {
         repo.saveAndFlush(e);
         core.audit(e,createdBy,"EXAM_CREATED",null);
         if(e.getScheduleRevision()>0)events.scheduleChanged(e,"SCHEDULED",createdBy);
+        return ExamDto.Response.from(e);
+    }
+
+    @Transactional
+    public ExamDto.Response createPublicPractice(ExamDto.PublicPracticeRequest req, UUID student) {
+        var ids = new ArrayList<>(new LinkedHashSet<>(req.questionIds()));
+        if (ids.size() != req.questionIds().size()) throw ExamCore.error(400, "Duplicate public questions");
+        blueprints.requireSelectable(ids, student);
+        var e = Exam.builder()
+                .code(generateUniqueCode())
+                .title(req.title())
+                .description("Bài luyện tập tạo từ ngân hàng công khai.")
+                .durationMinutes(req.durationMinutes())
+                .status(Exam.Status.DRAFT)
+                .type(Exam.ExamType.PRACTICE)
+                .createdBy(student)
+                .questionIds(ids)
+                .attemptLimit(3)
+                .build();
+        ids.forEach(id -> e.getPoints().put(id, java.math.BigDecimal.ONE));
+        repo.saveAndFlush(e);
+        core.addParticipant(e, student, student);
+        core.audit(e, student, "PUBLIC_PRACTICE_CREATED", "questions=" + ids.size());
+        core.transition(e.getId(), student, Exam.Status.PUBLISHED);
+        core.transition(e.getId(), student, Exam.Status.OPEN);
         return ExamDto.Response.from(e);
     }
 

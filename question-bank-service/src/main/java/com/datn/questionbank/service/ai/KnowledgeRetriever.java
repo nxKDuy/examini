@@ -1,6 +1,7 @@
 package com.datn.questionbank.service.ai;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import java.util.*;
 
@@ -12,10 +13,18 @@ import java.util.*;
 public class KnowledgeRetriever {
     static final int PASSAGE_CHARS = 700, BUDGET_CHARS = 9000;
     private final WikipediaClient wikipedia;
+    private final TavilyClient tavily;
     private final boolean webEnabled;
 
     public KnowledgeRetriever(WikipediaClient wikipedia, @Value("${question-bank.ai.web-knowledge:true}") boolean webEnabled) {
+        this(wikipedia, null, webEnabled);
+    }
+
+    @Autowired
+    public KnowledgeRetriever(WikipediaClient wikipedia, TavilyClient tavily,
+                              @Value("${question-bank.ai.web-knowledge:true}") boolean webEnabled) {
         this.wikipedia = wikipedia;
+        this.tavily = tavily;
         this.webEnabled = webEnabled;
     }
 
@@ -34,11 +43,27 @@ public class KnowledgeRetriever {
             passages.addAll(split("Tài liệu của giáo viên", material, 0));
             sources.add(new Source("Tài liệu của giáo viên", null));
         } else if (useWeb && webEnabled) {
-            var found = wikipedia.search(topic, language);
-            if (found.warning() != null) warnings.add(found.warning());
-            for (var page : found.pages()) {
-                passages.addAll(split("Wikipedia – " + page.title(), page.text(), passages.size()));
-                sources.add(new Source("Wikipedia – " + page.title(), page.url()));
+            boolean usedTavily = tavily != null && tavily.available();
+            if (usedTavily) {
+                var found = tavily.search(topic, language);
+                if (found.warning() != null) warnings.add(found.warning());
+                if (found.answer() != null && !found.answer().isBlank()) {
+                    passages.addAll(split("Tavily – tổng hợp", found.answer(), passages.size()));
+                    sources.add(new Source("Tavily – tổng hợp", null));
+                }
+                for (var page : found.pages()) {
+                    passages.addAll(split("Tavily – " + page.title(), page.content(), passages.size()));
+                    sources.add(new Source("Tavily – " + page.title(), page.url()));
+                }
+                usedTavily = !passages.isEmpty();
+            }
+            if (!usedTavily) {
+                var found = wikipedia.search(topic, language);
+                if (found.warning() != null) warnings.add(found.warning());
+                for (var page : found.pages()) {
+                    passages.addAll(split("Wikipedia – " + page.title(), page.text(), passages.size()));
+                    sources.add(new Source("Wikipedia – " + page.title(), page.url()));
+                }
             }
         }
         if (passages.isEmpty()) return new Knowledge(null, List.of(), warnings);

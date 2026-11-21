@@ -50,6 +50,13 @@ public class ExamDto {
             @Min(0) int hardCount
     ) {}
 
+    /** Student-created practice paper from public question snapshots. */
+    public record PublicPracticeRequest(
+            @NotBlank @Size(max = 255) String title,
+            @Min(1) int durationMinutes,
+            @NotNull @Size(min = 1, max = 200) List<UUID> questionIds
+    ) {}
+
     /** Response trả về cho FE */
     public record Response(
             UUID id,

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64" fill="none">
+  <rect x="8" y="8" width="48" height="48" fill="#0c27cf"/>
+  <path d="M20 19H44V25H27V29H42V35H27V39H44V45H20V19Z" fill="#fff"/>
+  <path d="M40 15L48 23H42L37 18L40 15Z" fill="#e8eafb"/>
+  <path d="M16 48L22 42H28L20 50H16V48Z" fill="#e8eafb"/>
+  <text x="72" y="44" fill="#111" font-family="Times New Roman, serif" font-size="36" letter-spacing="2">EXAMINI</text>
+</svg>

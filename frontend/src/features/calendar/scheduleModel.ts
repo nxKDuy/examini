@@ -89,9 +89,8 @@ export function validateForm(state: FormState, s: Schedule, status: Status): str
   if (state.rule !== 'FULL_DURATION' && state.end.ms === null) out.push(t('Cách tính hạn nộp này cần có giờ kết thúc.'))
   const rem = state.remindersOff ? null : reminderIssue(state.reminders)
   if (rem) out.push(rem)
-  if (status === 'OPEN') {
+  if (status === 'OPEN' && s.hasStarted) {
     const was = s.endAt ? Date.parse(s.endAt) : null
-    if (was === null && state.end.ms !== null) out.push(t('Đề đang mở và chưa có giờ kết thúc nên không thêm giờ kết thúc mới được.'))
     if (was !== null && state.end.ms !== null && state.end.ms < was) out.push(t('Khi đề đang mở chỉ được kéo dài giờ kết thúc, không rút ngắn.'))
     if (was !== null && state.end.ms === null) out.push(t('Không gỡ được giờ kết thúc khi đề đang mở.'))
   }

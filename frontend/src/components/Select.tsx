@@ -25,7 +25,7 @@ interface Props {
 
 const SEARCH_FROM = 8
 const SHEET_QUERY = '(max-width: 640px)'
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+const fold = (s: string | undefined) => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 const text = (node: ReactNode): string =>
   Children.toArray(node).map(n => (typeof n === 'string' || typeof n === 'number' ? String(n) : isValidElement<{ children?: ReactNode }>(n) ? text(n.props.children) : '')).join('')
 

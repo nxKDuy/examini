@@ -46,7 +46,7 @@ function ScheduleForm({ schedule, clockOffset, status, durationMinutes, onClose,
   const nowMs = useNow(clockOffset, 30_000)
   const closed = status === 'CLOSED', open = status === 'OPEN'
   const lockedAll = closed
-  const lockedMost = open || closed // OPEN: only endAt / rule can change
+  const lockedMost = closed || (open && schedule.hasStarted)
   const issues = useMemo(() => validateForm(state, schedule, status), [state, schedule, status])
   const changed = isChanged(state, schedule)
   const mine = viewerZone()
@@ -124,7 +124,9 @@ function ScheduleForm({ schedule, clockOffset, status, durationMinutes, onClose,
   return (
     <form className="stack-lg" onSubmit={e => { e.preventDefault(); if (issues.length === 0 && changed) setReview(true) }} noValidate>
       {closed && <Notice tone="info" title={t('Kỳ thi đã đóng')}>{t('Không chỉnh được lịch của kỳ thi đã đóng. Dùng "Mở lại" ở trang đề thi (cần trước giờ kết thúc) nếu muốn tiếp tục.')}</Notice>}
-      {open && <Notice tone="info" title={t('Kỳ thi đang mở')}>{t('Chỉ được kéo dài giờ kết thúc')}{schedule.endAt ? '' : t(' (đề này chưa có giờ kết thúc nên không thêm được)')}{t(', và đổi cách tính hạn nộp nếu chưa có thí sinh nào bắt đầu. Các phiên đã bắt đầu giữ hạn nộp cũ.')}</Notice>}
+      {open && <Notice tone="info" title={t('Kỳ thi đang mở')}>{schedule.hasStarted
+        ? <>{t('Đã có thí sinh bắt đầu: chỉ được kéo dài giờ kết thúc')}{schedule.endAt ? '' : t(' (đề này chưa có giờ kết thúc nên không thêm được)')}{t('. Các phiên đã bắt đầu giữ hạn nộp cũ.')}</>
+        : t('Chưa có thí sinh bắt đầu: có thể dời giờ bắt đầu, giờ kết thúc, múi giờ và các cài đặt lịch.')}</Notice>}
       {status === 'PUBLISHED' && <Notice tone="info">{t('Đã xuất bản: dời lịch được khi chưa có thí sinh bắt đầu, cần nhập lý do.')}</Notice>}
 
       <section className="stack" aria-label={t('Thời gian')}>
@@ -181,7 +183,7 @@ function ScheduleForm({ schedule, clockOffset, status, durationMinutes, onClose,
         <button type="button" className="btn btn-secondary" onClick={onClose}>{lockedAll ? t('Đóng') : t('Hủy')}</button>
         {!lockedAll && <button type="submit" className="btn btn-primary" disabled={!changed || issues.length > 0}>{t('Xem lại và lưu')}</button>}
       </div>
-      <p className="xsmall muted">{t('Phiên bản lịch hiện tại:')} {schedule.scheduleRevision}.</p>
+      <p className="xsmall muted">{t('Phiên bản lịch hiện tại:')} {schedule.scheduleRevision} · {schedule.hasStarted ? t('đã có lượt bắt đầu') : t('chưa có lượt bắt đầu')}.</p>
     </form>
   )
 }

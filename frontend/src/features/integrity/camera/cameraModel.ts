@@ -13,7 +13,7 @@ export const THRESHOLDS = {
   /** Degrees of head turn (left/right) and tilt (down/up) treated as not looking at the screen. */
   yaw: 32, pitch: 28,
   /** How long a condition must last before it is reported (ms). */
-  sustain: { NO_FACE: 3000, MULTIPLE_FACES: 1500, FACE_MISMATCH: 4500, LOOKING_AWAY: 5000 } as Record<Violation, number>,
+  sustain: { NO_FACE: 1500, MULTIPLE_FACES: 1200, FACE_MISMATCH: 2500, LOOKING_AWAY: 2000 } as Record<Violation, number>,
   /** Minimum gap between two reports of the same violation (ms). */
   cooldown: 20_000,
 }

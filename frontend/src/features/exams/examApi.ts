@@ -65,6 +65,8 @@ export const examApi = {
   },
   get: (id: string) => api.get<Exam>(`/exams/${id}`).then(r => r.data),
   create: (data: ExamInput) => api.post<Exam>('/exams/manual', { ...data, ...PHASE1_FLAGS }).then(r => r.data),
+  createPublicPractice: (data: { title: string; durationMinutes: number; questionIds: string[] }) =>
+    api.post<Exam>('/exams/public-practice', data).then(r => r.data),
   update: (id: string, data: ExamInput) => api.put<Exam>(`/exams/${id}`, { ...data, ...PHASE1_FLAGS }).then(r => r.data),
   remove: (id: string) => api.delete(`/exams/${id}`),
   /** Frozen questions with answer keys for the paper exam (owner/manager, published exams only). */

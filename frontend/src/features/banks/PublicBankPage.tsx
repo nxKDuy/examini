@@ -17,6 +17,7 @@ import { optimisticallySetBookmark, rollbackBookmark } from './publicBookmarkCac
 import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, formatDateTime } from '../../lib/format'
 import { t, useT, i18nMap } from '../../lib/i18n'
 import Select from '../../components/Select'
+import { examApi } from '../exams/examApi'
 
 const PERIODS = i18nMap([{ id: 'DAY', label: '24 giờ' }, { id: 'MONTH', label: '30 ngày' }, { id: 'YEAR', label: '365 ngày' }])
 
@@ -77,7 +78,7 @@ export default function PublicBankPage() {
     return <div className="public-detail-route"><PublicPanel key={`${postId}:${user?.id ?? 'anonymous'}`} id={postId} teacher={teacher} canSave={canSave} userId={user?.id} onClose={back} page /></div>
   }
 
-  return <div className="stack public-bank">
+  return <div className="stack public-bank public-site-page">
     <PageHeader title={t('Ngân hàng công khai')} description={teacher ? t('Khám phá bài đăng câu hỏi và bộ câu hỏi. Xem snapshot an toàn hoặc sao chép về kho cá nhân.') : t('Khám phá và xem các snapshot câu hỏi công khai. Học sinh có thể đánh giá, không thể sao chép.')}  actions={teacher && <button type="button" className="btn btn-primary btn-icon" aria-label={t('Đăng bài lên Ngân hàng công khai')} title={t('Đăng bài lên Ngân hàng công khai')} aria-haspopup="dialog" onClick={() => { setPublishFlash(null); setPublishing(true) }}><Plus size={20} aria-hidden /></button>} />
     {publishFlash && <Notice tone="success" live>{publishFlash}</Notice>}
     <section className="card public-filter-card" aria-label={t('Bộ lọc bài đăng')}>
@@ -187,9 +188,15 @@ function PublicPanel({ id, teacher, canSave, userId, onClose, page = false }: { 
   })
   const forkSingle = useMutation({ mutationFn: ({itemId, version}: {itemId?:string;version:number}) => itemId ? bankApi.publicForkItem(id,itemId,version) : bankApi.publicFork(id,version), onSuccess: async () => { setFlash({tone:'success',text:t('Đã tạo bản sao độc lập dạng bản nháp trong kho cá nhân. Thao tác đã được ghi nhận trên máy chủ.')}); await Promise.all([detail.refetch(), ...personalForkQueryKeys(userId, false).map(queryKey => qc.invalidateQueries({queryKey})), qc.invalidateQueries({queryKey:['banks','public']})]) }, onError: async e => { setFlash({tone:'danger',text:isStatus(e,409)?t('Snapshot đã được gỡ hoặc thay đổi; hãy tải lại trước khi thử lại.'):errorText(e)}); await detail.refetch() } })
   const forkSet = useMutation({ mutationFn: () => bankApi.publicForkSet(id), onSuccess: async () => { setFlash({tone:'success',text:t('Đã sao chép bộ vào kho cá nhân. Các câu được sao chép ở trạng thái bản nháp; thao tác đã được ghi nhận trên máy chủ.')}); await Promise.all([detail.refetch(), ...personalForkQueryKeys(userId, true).map(queryKey => qc.invalidateQueries({queryKey})), qc.invalidateQueries({queryKey:['banks','public']})]) }, onError: async e => { setFlash({tone:'danger',text:isStatus(e,409)?t('Snapshot đã được gỡ hoặc thay đổi; hãy tải lại trước khi thử lại.'):errorText(e)}); await detail.refetch() } })
+  const practice = useMutation({
+    mutationFn: () => examApi.createPublicPractice({ title: `${p?.title || t('Luyện tập câu hỏi công khai')}`, durationMinutes: Math.max(5, (p?.items?.length ?? 1) * 3), questionIds: (p?.items?.length ? p.items : [{ id: p?.id ?? id }]).map(item => item.id) }),
+    onSuccess: exam => { window.location.assign(`/exam/lobby/${exam.id}`) },
+    onError: e => setFlash({ tone: 'danger', text: errorText(e) }),
+  })
   const unpublish = useMutation({ mutationFn: () => bankApi.publicUnpublish(id), onSuccess: async () => { setConfirm(false); setFlash({tone:'success',text:t('Đã gỡ công khai. Bài đăng ẩn khỏi tìm kiếm; bản sao và đề đã xuất bản giữ nguyên.')}); await qc.invalidateQueries({queryKey:['banks','public']}); await detail.refetch() }, onError: async e => { setConfirm(false); setFlash({tone:'danger',text:errorText(e)}); await detail.refetch() } })
   const rate = useMutation({ mutationFn: () => bankApi.publicRate(id, Number(rating)), onSuccess: async () => { setFlash({tone:'success',text:t('Đã lưu đánh giá của bạn.')}); setRating(''); await detail.refetch(); await qc.invalidateQueries({queryKey:['banks','public']}) }, onError: e => setFlash({tone:'danger',text:errorText(e)}) })
   const recordView = useCallback(async () => {
+    if (!userId) return
     setViewError(false)
     try {
       const view = await bankApi.publicView(id)
@@ -198,8 +205,8 @@ function PublicPanel({ id, teacher, canSave, userId, onClose, page = false }: { 
     } catch {
       setViewError(true)
     }
-  }, [id, qc, detailKey])
-  useEffect(() => { void recordView() }, [recordView])
+  }, [id, qc, detailKey, userId])
+  useEffect(() => { if (userId) void recordView() }, [recordView, userId])
   const isOwner = !!userId && p?.sourceOwnerUserId === userId
   const copyBusy = forkSingle.isPending || forkSet.isPending
   if (!p) return page
@@ -221,9 +228,10 @@ function PublicPanel({ id, teacher, canSave, userId, onClose, page = false }: { 
     {items.map((item,i) => <section className="stack-sm public-item" key={item.id}><h3 className="small">{p.postType === 'QUESTION_SET' ? t('Câu {0}', { 0: i+1 }) : t('Nội dung')} {item.isCopied && <span className="tag-copied"><Check size={13} aria-hidden />{t('Đã sao chép')}</span>}</h3><QuestionView question={item.question}/>{teacher && canForkPublic(p,true) && <button type="button" className="btn btn-secondary btn-sm" disabled={copyBusy} onClick={() => forkSingle.mutate({itemId:p.postType==='QUESTION_SET'?item.id:undefined,version:item.sourceQuestionVersion})}>{forkSingle.isPending?t('Đang sao chép…'):t('Sao chép câu này')}</button>}</section>)}
     <div className="stack-sm">
       {teacher && p.postType === 'QUESTION_SET' && canForkPublic(p,true) && <button type="button" className="btn btn-primary" disabled={copyBusy} onClick={() => forkSet.mutate()}>{forkSet.isPending?t('Đang sao chép…'):t('Sao chép cả bộ về kho cá nhân')}</button>}
-      {!teacher && <p className="xsmall muted">{t('Học sinh chỉ xem và có thể đánh giá; chỉ giáo viên được sao chép.')}</p>}
+      {!teacher && <p className="xsmall muted">{t('Học sinh có thể làm bài luyện tập và nhận kết quả tự động; chỉ giáo viên được sao chép về kho riêng.')}</p>}
+      {!teacher && userId && p.publicationStatus === 'PUBLISHED' && <button type="button" className="btn btn-primary" disabled={practice.isPending} onClick={() => practice.mutate()}>{practice.isPending ? t('Đang tạo bài luyện tập…') : t('Làm bài và chấm tự động')}</button>}
       {canSave && p.publicationStatus === 'PUBLISHED' && <button type="button" className="btn btn-secondary btn-save" aria-pressed={!!p.isSaved} disabled={bookmark.isPending} onClick={() => bookmark.mutate(!p.isSaved)}><Bookmark size={15} aria-hidden/>{bookmark.isPending ? t('Đang lưu…') : p.isSaved ? t('Bỏ lưu bài đăng') : t('Lưu bài đăng')}</button>}
-      {!isOwner && <form className="public-rating" onSubmit={e => {e.preventDefault(); if (Number(rating)>=0 && Number(rating)<=10) rate.mutate()}}><label className="field"><span className="field-label"><RatingStar key={String(p.myRating)} filled={p.myRating != null} size={16} pop={p.myRating != null} />{t('Đánh giá (0–10)')}</span><input className="input" type="number" min="0" max="10" step="any" required value={rating} onChange={e => setRating(e.target.value)} aria-describedby="rating-hint"/><span id="rating-hint" className="field-hint">{t('Có thể nhập số thập phân. Đánh giá hiện tại của bạn:')} {p.myRating ?? t('chưa có')}.</span></label><button className="btn btn-secondary" disabled={!rating || rate.isPending}>{rate.isPending?t('Đang lưu…'):t('Gửi đánh giá')}</button></form>}
+      {!isOwner && userId && <form className="public-rating" onSubmit={e => {e.preventDefault(); if (Number(rating)>=0 && Number(rating)<=10) rate.mutate()}}><label className="field"><span className="field-label"><RatingStar key={String(p.myRating)} filled={p.myRating != null} size={16} pop={p.myRating != null} />{t('Đánh giá (0–10)')}</span><input className="input" type="number" min="0" max="10" step="any" required value={rating} onChange={e => setRating(e.target.value)} aria-describedby="rating-hint"/><span id="rating-hint" className="field-hint">{t('Có thể nhập số thập phân. Đánh giá hiện tại của bạn:')} {p.myRating ?? t('chưa có')}.</span></label><button className="btn btn-secondary" disabled={!rating || rate.isPending}>{rate.isPending?t('Đang lưu…'):t('Gửi đánh giá')}</button></form>}
       {isOwner && <p className="xsmall muted">{t('Chủ bài đăng không thể tự đánh giá.')}</p>}
       {canUnpublish(p,userId) && <button type="button" className="btn btn-danger-ghost" onClick={() => setConfirm(true)}>{t('Gỡ công khai')}</button>}
     </div>

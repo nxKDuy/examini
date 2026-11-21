@@ -22,6 +22,10 @@ public class ExamController {
     private void teacher(String role) { if(!"TEACHER".equals(role))throw ExamCore.error(403,"Teacher required"); }
     @GetMapping public Page<ExamDto.Response> list(@RequestAttribute UUID actor,Pageable page){return service.getExamsByCreator(actor,page);}
     @PostMapping("/manual") public ExamDto.Response create(@RequestAttribute UUID actor,@RequestAttribute String actorRole,@Valid @RequestBody ExamDto.ManualCreateRequest req){teacher(actorRole);return service.createManual(req,actor);}
+    @PostMapping("/public-practice") public ExamDto.Response publicPractice(@RequestAttribute UUID actor,@RequestAttribute String actorRole,@Valid @RequestBody ExamDto.PublicPracticeRequest req){
+        if(!"STUDENT".equals(actorRole)) throw ExamCore.error(403,"Student required");
+        return service.createPublicPractice(req,actor);
+    }
     @PostMapping("/auto") public ExamDto.Response auto(@RequestAttribute UUID actor,@RequestAttribute String actorRole,@Valid @RequestBody ExamDto.AutoGenerateRequest req){teacher(actorRole);return service.autoGenerate(req,actor);}
     @PostMapping("/blueprint/preview") public com.datn.exam.dto.BlueprintDto.Preview blueprintPreview(@RequestAttribute UUID actor,@RequestAttribute String actorRole,@Valid @RequestBody com.datn.exam.dto.BlueprintDto.PreviewRequest req){teacher(actorRole);return blueprints.preview(req,actor);}
     @GetMapping("/{id}") public ExamDto.Response detail(@PathVariable UUID id,@RequestAttribute UUID actor){var e=core.load(id);core.require(e,actor,false);return ExamDto.Response.from(e);}

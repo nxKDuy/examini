@@ -32,6 +32,10 @@ export default function ImportJobPage() {
   const job = useQuery({ queryKey: ['import-job', id], queryFn: () => importApi.job(id!), refetchInterval: q => q.state.data?.status === 'PROCESSING' ? 1500 : false })
   const ready = job.data?.status === 'READY'
   const items = useQuery({ queryKey: ['import-items', id, filter], queryFn: () => importApi.items(id!, filter, 0, 100), enabled: !!job.data && job.data.status !== 'PROCESSING' })
+  const missingCategory = ready && (items.data?.content.some(i => i.importedQuestionId == null && i.categoryId == null) ?? false)
+  useEffect(() => {
+    if (ready && missingCategory) setActivate(false)
+  }, [ready, missingCategory])
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['import-job', id] }), qc.invalidateQueries({ queryKey: ['import-items', id] })])
   const selected = items.data?.content.find(i => i.id === selectedId) ?? null
 
@@ -56,8 +60,12 @@ export default function ImportJobPage() {
           <button type="button" className="btn btn-danger-ghost" onClick={() => setDiscarding(true)}><Trash2 size={16} aria-hidden /> {t('Hủy lô')}</button>
           <button type="button" className="btn btn-secondary" disabled={validate.isPending} onClick={() => validate.mutate()}><CheckCircle2 size={16} aria-hidden /> {t('Kiểm tra lại')}</button>
           <button type="button" className="btn btn-primary" disabled={!s.importable || run.isPending} aria-busy={run.isPending} onClick={() => run.mutate()}><Plus size={16} aria-hidden /> {t('Nhập')} {s.importable} {activate ? t('câu và kích hoạt') : t('câu (bản nháp)')}</button>
-          <label className="check small" style={{ alignSelf: 'center' }}><input type="checkbox" checked={activate} onChange={e => setActivate(e.target.checked)} /> {t('Kích hoạt luôn để dùng cho đề thi')}</label>
+          <label className="check small" style={{ alignSelf: 'center' }}><input type="checkbox" checked={activate} disabled={missingCategory} onChange={e => setActivate(e.target.checked)} /> {t('Kích hoạt luôn để dùng cho đề thi')}</label>
         </>} />
+
+      {ready && missingCategory && <Notice tone="warning" title={t('Cần gán môn học và danh mục trước khi kích hoạt')}>
+        {t('Có thể nhập câu hiện tại dưới dạng bản nháp. Mở từng câu, chọn Môn học và Danh mục, xem lại câu rồi lưu; sau khi tất cả câu có danh mục, chọn “Kích hoạt luôn để dùng cho đề thi”.')}
+      </Notice>}
 
       {j.status === 'PROCESSING' && <Notice tone="info" live title={ai ? t('AI đang soạn câu hỏi') : t('Đang xử lý tài liệu')}><span className="row" style={{ gap: 8 }}><Spinner size={14} /> {ai ? t('Thường mất 10–60 giây. Trang tự cập nhật khi xong.') : t('Đang đọc chữ và tách câu hỏi. Trang tự cập nhật khi xong.')}</span></Notice>}
       {j.status === 'FAILED' && (ai
@@ -163,7 +171,7 @@ function ItemEditor({ jobId, item, editable, onClose, onSaved }: { jobId: string
             <Field label={t('Loại')} htmlFor="imp-type"><Select id="imp-type" className="input" value={d.questionType} onChange={e => setD({ ...d, questionType: e.target.value as Draft['questionType'] })}>{Object.entries(QUESTION_TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label={t('Độ khó')} htmlFor="imp-diff"><Select id="imp-diff" className="input" value={d.difficultyLevel} onChange={e => setD({ ...d, difficultyLevel: e.target.value as Draft['difficultyLevel'] })}>{Object.entries(DIFFICULTY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           </div>
-          <div className="grid-2"><SubjectCategoryFields subjectId={subjectId} categoryId={d.categoryId} onSubject={setSubjectId} onCategory={id => setD(x => ({ ...x, categoryId: id }))} required /></div>
+          <div className="grid-2"><SubjectCategoryFields subjectId={subjectId} categoryId={d.categoryId} onSubject={setSubjectId} onCategory={id => setD(x => ({ ...x, categoryId: id }))} /></div>
           {choice && <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="field-label">{d.questionType === 'FILL_BLANK' ? t('Đáp án từng chỗ trống ___ theo thứ tự (nhiều cách viết ngăn bằng |)')
               : d.questionType === 'MATCHING' ? t('Các cặp nối đúng, mỗi dòng “vế trái => vế phải”')

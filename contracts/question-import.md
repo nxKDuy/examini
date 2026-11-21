@@ -124,14 +124,14 @@ until the teacher reviews it.
 | `POST /question-imports/ai` | JSON `AiGenerateRequest` | 202 `ImportJob` (`status=PROCESSING`, `fileKind=AI`) |
 
 ```text
-AiGenerateRequest { topic (1–500), material? (≤ 20000 chars, untrusted knowledge text), categoryId (required, existing),
+AiGenerateRequest { topic (1–500), material? (≤ 20000 chars, untrusted knowledge text), categoryId? (existing; optional for unclassified drafts),
                     count? 1–20 (default 5), questionTypes? 1–4 of QuestionType (default [MULTIPLE_CHOICE]),
                     difficulty? (default MEDIUM, a target only), language? vi|en (default vi), useBankExamples? (default true) }
 ImportJob.generation (null on document jobs) = AiGeneration { topic, model, requestedCount, questionTypes, difficulty,
                     language, hasMaterial, materialLength, exampleCount }
 ```
 
-- Providers, tried in `QB_AI_PROVIDERS` order (default `gemini,openai,ollama,local`): Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`),
+- Providers, tried in `QB_AI_PROVIDERS` order (default `openai,gemini,local`): OpenAI-compatible (`AI_OPENAI_URL/KEY/MODEL`),
   any OpenAI-compatible API (`AI_OPENAI_URL`, `AI_OPENAI_KEY`, `AI_OPENAI_MODEL` — e.g. Groq, OpenRouter `:free`, Mistral, a
   local LM Studio/vLLM), Ollama (`OLLAMA_URL`, `OLLAMA_MODEL`) and the rule-based `local` generator (no network). Rate-limited
   providers cool down and are skipped; `status.providers` lists each with `available`/`coolingDown`.

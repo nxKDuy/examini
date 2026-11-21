@@ -31,6 +31,21 @@ import StudentExamPage from './features/exams/StudentExamPage'
 import ExamResultPage from './features/exams/ExamResultPage'
 import { t, useT } from './lib/i18n'
 import RouteError from './components/RouteError'
+import GuestLandingPage from './features/public/GuestLandingPage'
+import PublicSiteLayout from './features/public/PublicSiteLayout'
+import { isAuthenticated, useAuthStore } from './store/authStore'
+
+function GuestOrDashboard() {
+  const auth = useAuthStore()
+  if (!auth.authReady) return <LoadingState rows={4} label={t('Đang tải trang…')} />
+  return isAuthenticated(auth) ? <Navigate to="/dashboard" replace /> : <GuestLandingPage />
+}
+
+function RouteFallback() {
+  const auth = useAuthStore()
+  if (!auth.authReady) return <LoadingState rows={4} label={t('Đang tải trang…')} />
+  return isAuthenticated(auth) ? <Navigate to="/dashboard" replace /> : <Navigate to="/public-bank" replace />
+}
 
 function AppRoutes() {
   useT()
@@ -38,11 +53,15 @@ function AppRoutes() {
     <>
       <Suspense fallback={<LoadingState rows={4} label={t('Đang tải trang…')} />}>
       <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<GuestOrDashboard />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route element={<PublicSiteLayout />}>
+          <Route path="/public-bank" element={<PublicBankPage />} />
+          <Route path="/public-bank/:postId" element={<PublicBankPage />} />
+        </Route>
 
         {/* Exam taking: focus mode without navigation chrome */}
         <Route element={<ProtectedRoute persona="STUDENT" />}>
@@ -58,8 +77,6 @@ function AppRoutes() {
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/public-bank" element={<PublicBankPage />} />
-          <Route path="/public-bank/:postId" element={<PublicBankPage />} />
           <Route path="/organizations" element={<OrganizationsPage />} />
           <Route path="/organizations/invitations" element={<Navigate to="/organizations?tab=invitations" replace />} />
           <Route path="/organizations/:id" element={<OrganizationDetailPage />} />
@@ -92,7 +109,7 @@ function AppRoutes() {
           <Route path="/admin/stats" element={<AdminStatsPage />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<RouteFallback />} />
       </Routes>
       </Suspense>
     </>

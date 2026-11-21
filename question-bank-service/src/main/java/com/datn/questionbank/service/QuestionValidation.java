@@ -10,8 +10,8 @@ public final class QuestionValidation {
     private QuestionValidation() {}
     public static void validate(Question q) {
         text(q.getContent(), 5000, "Nội dung câu hỏi");
-        if (q.getQuestionType() == null || q.getDifficultyLevel() == null || q.getCategory() == null)
-            throw new IllegalArgumentException("Thiếu loại câu hỏi, độ khó hoặc danh mục");
+        if (q.getQuestionType() == null || q.getDifficultyLevel() == null)
+            throw new IllegalArgumentException("Thiếu loại câu hỏi hoặc độ khó");
         limit(q.getSource(), 500, "Nguồn");
         limit(q.getSourceLabel(), 500, "Nhãn nguồn");
         limit(q.getSourceRefId(), 255, "Mã tham chiếu nguồn");

@@ -18,7 +18,7 @@ const TYPES: { value: QuestionType; label: string; hint: string }[] = i18nMap([
   { value: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm', hint: '2 đến 26 lựa chọn, đúng một đáp án. Chấm tự động.' },
   { value: 'MULTIPLE_RESPONSE', label: 'Nhiều đáp án', hint: 'Có thể đúng nhiều lựa chọn; phải chọn đủ và đúng mới được điểm.' },
   { value: 'TRUE_FALSE', label: 'Đúng/Sai', hint: 'Chọn mệnh đề đúng hay sai. Chấm tự động.' },
-  { value: 'TRUE_FALSE_GROUP', label: 'Đúng/Sai nhiều ý', hint: 'Kiểu đề THPT 2025: 2–8 ý a), b), c), d), mỗi ý chọn Đúng hoặc Sai; điểm theo số ý đúng.' },
+  { value: 'TRUE_FALSE_GROUP', label: 'Đúng/Sai nhiều ý', hint: '2–8 mệnh đề; mỗi mệnh đề chọn Đúng hoặc Sai, điểm theo số ý đúng.' },
   { value: 'FILL_BLANK', label: 'Điền vào chỗ trống', hint: 'Đánh dấu chỗ trống bằng ___; mỗi chỗ một đáp án (có thể nhiều cách viết). Điểm chia đều cho các chỗ trống.' },
   { value: 'MATCHING', label: 'Nối cột', hint: '2–10 cặp vế trái – vế phải; khi thi vế phải được xáo trộn. Điểm chia đều cho các cặp.' },
   { value: 'SHORT_ANSWER', label: 'Trả lời ngắn', hint: 'So khớp với đáp án chuẩn. Chấm tự động.' },
@@ -51,6 +51,8 @@ export default function QuestionEditor({ initial, onClose, onSaved, activateOnly
   const qc = useQueryClient()
   const [subjectId, setSubjectId] = useState('')
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '')
+  const [subjectName, setSubjectName] = useState('')
+  const [categoryName, setCategoryName] = useState('')
   const [type, setType] = useState<QuestionType>(initial?.questionType ?? 'MULTIPLE_CHOICE')
   const [difficulty, setDifficulty] = useState<Question['difficultyLevel']>(initial?.difficultyLevel ?? 'MEDIUM')
   const [content, setContent] = useState(initial?.content ?? '')
@@ -102,9 +104,8 @@ export default function QuestionEditor({ initial, onClose, onSaved, activateOnly
     onError: e => setError(errorText(e)),
   })
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault(); setError('')
-    if (!categoryId) return setError(tt('Chọn môn học và danh mục.'))
     if (!content.trim()) return setError(tt('Nhập nội dung câu hỏi.'))
     let opts: QuestionInput['options'] = []
     if (type === 'MULTIPLE_CHOICE') {
@@ -132,8 +133,23 @@ export default function QuestionEditor({ initial, onClose, onSaved, activateOnly
     } else if (type === 'SHORT_ANSWER' && !expectedAnswer.trim()) {
       return setError(tt('Câu trả lời ngắn cần đáp án chuẩn.'))
     }
+    let resolvedCategoryId = categoryId
+    if (!resolvedCategoryId && (subjectName.trim() || categoryName.trim())) {
+      if (!subjectName.trim() || !categoryName.trim()) return setError(tt('Nhập đủ môn học và danh mục, hoặc để trống cả hai.'))
+      try {
+        const subjects = await questionBankApi.getSubjects()
+        const subject = subjects.find(s => s.name.trim().toLocaleLowerCase() === subjectName.trim().toLocaleLowerCase())
+        const resolvedSubject = subject ?? await questionBankApi.createSubject({ name: subjectName.trim(), description: 'Taxonomy do người dùng tạo cho nhiều cấp độ và mục tiêu học tập.' })
+        const categories = await questionBankApi.getCategories(resolvedSubject.id)
+        const category = categories.find(c => c.name.trim().toLocaleLowerCase() === categoryName.trim().toLocaleLowerCase())
+        const resolvedCategory = category ?? await questionBankApi.createCategory({ subjectId: resolvedSubject.id, name: categoryName.trim() })
+        resolvedCategoryId = resolvedCategory.id
+      } catch (e) {
+        return setError(errorText(e))
+      }
+    }
     save.mutate({ activate: activateRef.current, data: {
-      categoryId, content: content.trim(), questionType: type, difficultyLevel: difficulty, options: opts,
+      ...(resolvedCategoryId ? { categoryId: resolvedCategoryId } : {}), content: content.trim(), questionType: type, difficultyLevel: difficulty, options: opts,
       expectedAnswer: type === 'SHORT_ANSWER' || type === 'ESSAY' || type === 'SPEAKING' ? expectedAnswer.trim() : '',
       explanation,
       presentation: cleanPresentation(presentation, type) as Presentation | null,
@@ -156,7 +172,8 @@ export default function QuestionEditor({ initial, onClose, onSaved, activateOnly
       <form id="question-form" onSubmit={submit} className="stack-lg">
         {initial?.status === 'ACTIVE' && <Notice tone="warning">{tt('Câu hỏi đang dùng. Lưu thay đổi tạo phiên bản mới; “Lưu và kích hoạt” giữ câu ở trạng thái đang dùng. Đề thi đã xuất bản vẫn giữ phiên bản cũ.')}</Notice>}
         <div className="grid-2">
-          <SubjectCategoryFields subjectId={subjectId} categoryId={categoryId} onSubject={setSubjectId} onCategory={setCategoryId} required />
+          <SubjectCategoryFields freeText subjectId={subjectId} categoryId={categoryId} subjectName={subjectName} categoryName={categoryName}
+            onSubject={setSubjectId} onCategory={setCategoryId} onSubjectName={setSubjectName} onCategoryName={setCategoryName} />
         </div>
         <fieldset className="stack-sm">
           <legend className="field-label" style={{ marginBottom: 6 }}>{tt('Loại câu hỏi')}</legend>

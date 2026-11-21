@@ -21,7 +21,7 @@ tổ chức kỳ thi có giám sát, chấm điểm tự động + chấm tay c�
                                                                        └─► notification-service  :8087  notification_db (email SMTP, Web Push)
                        RabbitMQ: sự kiện exam.attempt.* / grading.result.* … giữa các service (outbox)
                        Redis: phiên làm bài, khoá, cache · PostgreSQL 16: mỗi service một database (Flyway)
-                       Gemini / Ollama (tuỳ chọn): sinh câu hỏi, gợi ý chấm tự luận, đọc số liệu thống kê
+                       Gemini / OpenAI-compatible APIs: sinh câu hỏi, gợi ý chấm tự luận, đọc số liệu thống kê
                        └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -39,7 +39,7 @@ Giao kèo API và sự kiện giữa các service nằm trong [`contracts/`](con
 ## Tính năng theo vai trò
 
 **Học sinh** — tham gia kỳ thi bằng mã/được giao/công khai; làm bài với 9 dạng câu hỏi (trắc nghiệm một đáp án, nhiều đáp án,
-đúng/sai, đúng/sai theo chùm kiểu THPT 2025, điền vào chỗ trống, nối cột, trả lời ngắn, tự luận, nói — ghi âm), câu hỏi có thể kèm
+đúng/sai, đúng/sai theo nhóm, điền vào chỗ trống, nối cột, trả lời ngắn, tự luận, nói — ghi âm), câu hỏi có thể kèm
 đoạn văn, ảnh, âm thanh; trên laptop làm bài bằng phím tắt (A–D, ←/→) và đánh dấu câu cần xem lại; đề luyện tập báo đúng/sai ngay.
 Xem lại bài theo từng câu (lọc câu sai), **gia sư AI** giải thích vì sao sai dựa trên chính câu trả lời của mình và
 **luyện thêm câu tương tự** do AI tạo (AI tự giải lại để loại câu có hai đáp án); trang **Tiến bộ** với biểu đồ và gợi ý ôn tập.
@@ -72,9 +72,10 @@ Mở **http://localhost** (hoặc `http://localhost:${WEB_PORT}` nếu đã đ�
 nên trình duyệt chỉ cần một địa chỉ. Các cổng phụ trợ: Eureka `8761`, Gateway `8080`, RabbitMQ UI `15673`.
 
 AI là tuỳ chọn và có thể dùng hoàn toàn miễn phí. Các nguồn được thử lần lượt, hết lượt ở nguồn này thì chuyển nguồn sau:
-Gemini (`GEMINI_API_KEY`, miễn phí ở Google AI Studio) → bất kỳ API tương thích OpenAI (`AI_OPENAI_URL/KEY/MODEL`, ví dụ
-Groq hoặc mô hình `:free` của OpenRouter) → mô hình tự chạy Ollama (`docker compose --profile ai up -d ollama`,
-`OLLAMA_URL=http://ollama:11434`) → bộ sinh theo luật không cần mạng. Câu hỏi AI sinh ra luôn qua bộ lọc chất lượng
+bất kỳ API tương thích OpenAI (`AI_OPENAI_URL/KEY/MODEL`, ví dụ Groq hoặc mô hình `:free` của OpenRouter) → Gemini
+(`GEMINI_API_KEY`, miễn phí ở Google AI Studio) → bộ sinh theo luật không cần mạng. Khi không có tài liệu giáo viên, Tavily
+(`TAVILY_API_KEY`) được dùng để tìm kiến thức chuyên sâu rồi tự fallback về Wikipedia nếu thiếu key/lỗi quota; tối đa ba
+câu mẫu công khai từ Hugging Face được ghép với câu mẫu nội bộ khi có mạng. Câu hỏi AI sinh ra luôn qua bộ lọc chất lượng
 (câu nhắc tới tài liệu học sinh không thấy, phương án nhiễu quá giống nhau, đề lộ đáp án, câu gần trùng) và được một
 mô hình giải lại để phát hiện đáp án sai trước khi giáo viên duyệt. Xem ví dụ cấu hình trong `.env.example`.
 
@@ -92,7 +93,7 @@ biểu đồ Tiến bộ / Thống kê có dữ liệu. Mật khẩu chung `Exam
 | Vai trò | Tài khoản |
 |---|---|
 | Giáo viên | `gv.toan@examini.demo`, `gv.anh@examini.demo`, `gv.ly@examini.demo`, `gv.hoa@examini.demo` |
-| Học sinh | `hs01@examini.demo` … `hs24@examini.demo` (hs01–12 lớp 12A1, hs13–24 lớp 12A2) |
+| Học sinh | `hs01@examini.demo` … `hs24@examini.demo` (hs01–12 nhóm A, hs13–24 nhóm B) |
 | Admin | tài khoản bootstrap trong `.env` |
 
 Chỉ dùng cho môi trường demo/phát triển. Xoá sạch để seed lại: `docker compose down -v && docker compose up -d`.
@@ -104,6 +105,17 @@ docker compose up -d postgres redis rabbitmq eureka-server   # hạ tầng
 mvn -pl auth-service spring-boot:run                          # chạy service đang sửa (tương tự cho service khác)
 cd frontend && npm ci && npm run dev                          # http://localhost:3000, proxy API về gateway :8080
 ```
+
+Để sửa frontend và tự cập nhật trên trình duyệt mà không rebuild image nginx sau mỗi thay đổi,
+chạy Vite trong Docker bằng file override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev up -d frontend-dev
+```
+
+Mở **http://localhost:3000**. Mã nguồn `frontend/` được mount trực tiếp và Vite HMR tự cập nhật khi lưu file.
+Dừng chế độ này bằng `docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev down`.
+Chế độ production tại **http://localhost** vẫn dùng image nginx và chỉ cần rebuild khi muốn kiểm tra bản đóng gói.
 
 ## Kiểm thử
 

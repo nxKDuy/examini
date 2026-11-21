@@ -15,7 +15,7 @@ public class QuestionDto {
     public record OptionRequest(@NotBlank String content, boolean correct, short displayOrder) {}
 
     public record CreateRequest(
-            @NotNull UUID categoryId,
+            UUID categoryId,
             @NotBlank @Size(max = 5000) String content,
             @NotNull Question.QuestionType questionType,
             @NotNull Question.DifficultyLevel difficultyLevel,

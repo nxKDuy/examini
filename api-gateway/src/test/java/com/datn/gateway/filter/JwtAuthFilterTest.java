@@ -191,6 +191,21 @@ class JwtAuthFilterTest {
     }
 
     @Test
+    void publicQuestionReadsAllowAnonymousGetButMutationsStayProtected() {
+        for (String path : new String[]{
+                "/public-questions",
+                "/public-questions/taxonomy",
+                "/public-questions/123e4567-e89b-12d3-a456-426614174000"}) {
+            ServerWebExchange forwarded = forward(MockServerHttpRequest.get(path)
+                    .header("X-User-Id", "spoofed").build());
+            assertNull(forwarded.getRequest().getHeaders().getFirst("X-User-Id"), path);
+        }
+        assertRejected(MockServerHttpRequest.put("/public-questions/123e4567-e89b-12d3-a456-426614174000/bookmark").build());
+        assertRejected(MockServerHttpRequest.post("/public-questions/123e4567-e89b-12d3-a456-426614174000/view").build());
+        assertRejected(MockServerHttpRequest.put("/public-questions/123e4567-e89b-12d3-a456-426614174000/rating").build());
+    }
+
+    @Test
     void calendarFeedIsTheOnlyAnonymousExamRoute() {
         var feed = forward(MockServerHttpRequest.get("/exams/calendar/feed/AbCdEfGhIjKlMnOpQrStUvWxYz12.ics").header("X-User-Id", "spoofed").build());
         assertNull(feed.getRequest().getHeaders().getFirst("X-User-Id"), "identity headers are still stripped");

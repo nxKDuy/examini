@@ -40,7 +40,7 @@ export default function CalendarSync() {
                 <button type="button" className="btn btn-secondary" onClick={() => void copy()}><Copy size={16} aria-hidden /> {copied ? t('Đã chép') : t('Sao chép')}</button>
               </span>
             </label>
-            {isLocalAddress(link) && <Notice tone="warning">{t('Hệ thống đang chạy ở địa chỉ nội bộ (localhost): Google Calendar không tải được link này. Lịch trên chính máy này vẫn dùng được; khi triển khai lên tên miền thật thì mọi thiết bị đều đồng bộ được.')}</Notice>}
+            {isLocalAddress(link) && <Notice tone="warning">{t('Hệ thống đang chạy ở địa chỉ nội bộ (localhost): Google Calendar không tải được link này và một số ứng dụng không mở được webcal. Hãy dùng nút “Mở link lịch”, rồi dán URL vào mục đăng ký lịch của ứng dụng. Khi triển khai lên tên miền thật, nút đăng ký sẽ mở trực tiếp.')}</Notice>}
             <DeviceSteps link={link} />
             <p className="xsmall muted" style={{ margin: 0 }}>{t('Ai có link này đều xem được lịch thi của bạn (chỉ xem). Lỡ chia sẻ nhầm thì tạo link mới.')}</p>
           </div>
@@ -77,18 +77,19 @@ export function guessDevice(ua = typeof navigator === 'undefined' ? '' : navigat
 function DeviceSteps({ link }: { link: string }) {
   useT()
   const [device, setDevice] = useState<Device>(() => guessDevice())
-  const webcal = webcalUrl(link)
+  const local = isLocalAddress(link)
+  const webcal = local ? link : webcalUrl(link)
   const steps: Record<Device, { action: React.ReactNode; items: string[] }> = {
     google: { action: <a className="btn btn-primary" href={googleSubscribeUrl(link)} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden /> {t('Thêm vào Google Calendar')}</a>,
       items: [t('Bấm nút trên, đăng nhập Google nếu được hỏi, chọn “Thêm”.'), t('Lịch “EXAMINI – Lịch thi” hiện trong Google Calendar trên web và trên điện thoại Android cùng tài khoản.'),
         t('Không có nút? Vào calendar.google.com → “Lịch khác” (+) → “Từ URL”, dán link.')] },
-    iphone: { action: <a className="btn btn-primary" href={webcal}>{t('Mở trong Lịch iPhone')}</a>,
+    iphone: { action: <a className="btn btn-primary" href={webcal}>{local ? t('Mở link lịch') : t('Mở trong Lịch iPhone')}</a>,
       items: [t('Bấm nút trên rồi chọn “Đăng ký”.'), t('Hoặc: Cài đặt → Lịch → Tài khoản → Thêm tài khoản → Khác → Thêm lịch đã đăng ký, dán link.')] },
-    windows: { action: <a className="btn btn-primary" href={webcal}>{t('Mở bằng Outlook')}</a>,
+    windows: { action: <a className="btn btn-primary" href={webcal}>{local ? t('Mở link lịch') : t('Mở bằng Outlook')}</a>,
       items: [t('Outlook cài trên máy: bấm nút trên rồi chọn “Có” để thêm lịch.'),
         t('Outlook trên web / ứng dụng Outlook mới: Lịch → Thêm lịch → Đăng ký từ web, dán link, đặt tên “EXAMINI”.'),
         t('Ứng dụng Lịch của Windows dùng chung tài khoản Outlook/Google: thêm lịch ở một trong hai nơi trên là tự hiện.')] },
-    mac: { action: <a className="btn btn-primary" href={webcal}>{t('Mở trong ứng dụng Lịch')}</a>,
+    mac: { action: <a className="btn btn-primary" href={webcal}>{local ? t('Mở link lịch') : t('Mở trong ứng dụng Lịch')}</a>,
       items: [t('Bấm nút trên, ứng dụng Lịch mở ra → “Đăng ký”.'), t('Hoặc trong Lịch: Tệp → Đăng ký lịch mới…, dán link. Nên chọn “Tự động làm mới: Mỗi giờ”.')] },
   }
   return (

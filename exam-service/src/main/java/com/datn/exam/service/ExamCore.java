@@ -39,6 +39,10 @@ public class ExamCore {
         if (!(r.equals("OWNER") || r.equals("MANAGER") || (!manage && r.equals("PROCTOR"))))
             throw error(403,"Exam permission denied");
     }
+    public void requireAdminOrExamPermission(Exam e, UUID actor, boolean manage, String actorRole) {
+        if ("ADMIN".equals(actorRole)) return;
+        require(e, actor, manage);
+    }
     public void draft(Exam e) { if(e.getStatus()!=Exam.Status.DRAFT) throw error(409,"Only DRAFT is editable"); }
     public void audit(Exam e, UUID actor, String action, String metadata) {
         audits.save(new ExamAudit(e.getId(), actor, action, metadata));
@@ -59,7 +63,7 @@ public class ExamCore {
         if(remove && wasManager)recipientChanged(e,"MEMBER_REMOVED",actor);
     }
     public void accept(UUID id, UUID actor, String actorRole) {
-        if(!"TEACHER".equals(actorRole))throw error(403,"Teacher required");
+        if(!Set.of("TEACHER","ADMIN").contains(actorRole))throw error(403,"Teacher or Admin required");
         Exam e=load(id);var invited=e.getInvitations().remove(actor);
         if(invited==null)throw error(404,"No invitation");
         e.getMembers().put(actor,invited);audit(e,actor,invited.name()+"_ADDED","Invitation accepted");

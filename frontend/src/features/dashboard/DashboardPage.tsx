@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { progressApi, type ProgressItem } from '../progress/progressApi'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { BarChart3, BookOpenCheck, CalendarPlus, ClipboardCheck, FilePlus2, FileUp, PlayCircle, Sparkles } from 'lucide-react'
+import { BarChart3, BookOpenCheck, CalendarPlus, ClipboardCheck, FilePlus2, FileText, FileUp, PlayCircle, Sparkles, Users } from 'lucide-react'
 import { analyticsApi } from '../exams/analyticsApi'
 import { QUESTION_TYPE_LABEL, formatScore } from '../../lib/format'
 import { useAuthStore } from '../../store/authStore'
@@ -241,11 +241,17 @@ function TeacherDashboard() {
 function AdminDashboard() {
   useT()
   return <div className="grid-2">
+    <Section title={t('Người dùng')} description={t('Tìm tài khoản, khóa/mở khóa, đổi vai trò và tạo liên kết đặt lại mật khẩu.')}>
+      <Link to="/admin/users" className="btn btn-primary"><Users size={16} aria-hidden /> {t('Quản lý người dùng')}</Link>
+    </Section>
     <Section title={t('Thống kê hệ thống')} description={t('Người dùng, đề thi, lượt thi và mức độ dùng AI trên toàn hệ thống. Chỉ số đếm, không có dữ liệu cá nhân.')}>
       <Link to="/admin/stats" className="btn btn-primary"><BarChart3 size={16} aria-hidden /> {t('Mở thống kê')}</Link>
     </Section>
-    <Section title={t('Ngân hàng câu hỏi')} description={t('Câu cá nhân không cần duyệt. Duyệt đóng góp tại từng tổ chức theo quyền BANK_REVIEW.')}>
+    <Section title={t('Ngân hàng câu hỏi')} description={t('Quản lý câu hỏi, lọc trạng thái và kiểm tra thống kê toàn hệ thống.')}>
       <Link to="/questions" className="btn btn-primary"><BookOpenCheck size={16} aria-hidden /> {t('Mở câu hỏi')}</Link>
+    </Section>
+    <Section title={t('Đề thi')} description={t('Danh sách đề thi toàn hệ thống. Chỉnh/xóa đề và chấm bài vẫn theo quyền sở hữu hoặc vai trò quản lý từng đề.')}>
+      <Link to="/exams" className="btn btn-primary"><FileText size={16} aria-hidden /> {t('Mở đề thi')}</Link>
     </Section>
     <Section title={t('Phạm vi quản trị trong Phase 1')}>
       <p className="small">{t('Quyền hệ thống không thay quyền tổ chức. Đề thi và chấm bài theo quyền từng đề do máy chủ kiểm tra.')}</p>

@@ -35,7 +35,7 @@ export interface Question {
   presentation?: Presentation | null
 }
 export interface QuestionInput {
-  categoryId: string; content: string; questionType: QuestionType; difficultyLevel: Question['difficultyLevel']
+  categoryId?: string; content: string; questionType: QuestionType; difficultyLevel: Question['difficultyLevel']
   options: { content: string; correct: boolean; displayOrder: number }[]; expectedAnswer: string
   sourceType: SourceType; sourceRefId: string; sourceLabel: string; sourceUrl: string; sourceExcerpt: string
   explanation?: string | null

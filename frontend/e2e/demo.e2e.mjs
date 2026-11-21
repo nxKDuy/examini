@@ -113,6 +113,17 @@ test('seeded data is complete and consistent across services', async () => {
   for (const s of subs.content) assert.ok(s.status, 'submission has a status')
 })
 
+test('seeded supervised exam enables camera proctoring', async () => {
+  const exams = (await get('/exams?size=50', 'gv.toan')).content
+  const supervised = byTitle(exams, 'Thực hành có giám sát')
+  assert.ok(supervised, 'seeded supervised exam exists')
+  assert.equal(supervised.status, 'OPEN', 'the demo keeps one camera exam available to try')
+  const policy = await get(`/exams/${supervised.id}/integrity/policy`, 'gv.toan')
+  assert.equal(policy.requireCamera, true, 'camera is enabled in the frozen integrity policy')
+  const camera = await get(`/sessions/exam/${supervised.id}/camera`, 'gv.toan')
+  assert.ok(Array.isArray(camera), 'staff camera review endpoint is available')
+})
+
 test('AI question generation works without any external AI (local fallback at worst)', async t => {
   const list = x => (Array.isArray(x) ? x : x?.content ?? [])
   const subject = list(await get('/subjects', 'gv.hoa')).find(s => /Hóa|Hoá/.test(s.name)) ?? list(await get('/subjects', 'gv.hoa'))[0]

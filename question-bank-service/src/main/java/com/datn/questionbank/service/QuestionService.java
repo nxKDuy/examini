@@ -116,7 +116,7 @@ public class QuestionService {
         banks.requireWrite(bank, actor);
         QuestionScope scope = QuestionScope.valueOf(bank.getType().name());
         if (req.scope() != null && req.scope() != scope) throw bad("scope không khớp bank");
-        Question q = Question.builder().category(categoryService.getOrThrow(req.categoryId()))
+        Question q = Question.builder().category(req.categoryId() == null ? null : categoryService.getOrThrow(req.categoryId()))
                 .content(req.content()).questionType(req.questionType()).difficultyLevel(req.difficultyLevel())
                 .source(req.source()).sourceLabel(req.sourceLabel() != null ? req.sourceLabel() : req.source())
                 .sourceType(req.sourceType() == null ? SourceType.NONE : req.sourceType())
@@ -339,7 +339,7 @@ public class QuestionService {
         var bank = banks.get(bankId);
         banks.requireWrite(bank, actor);
         if (bank.getType() != QuestionBank.BankType.PERSONAL) throw bad("Fork target phải là PERSONAL");
-        Question q = Question.builder().bankId(bankId).category(categoryService.getOrThrow(source.categoryId()))
+        Question q = Question.builder().bankId(bankId).category(source.categoryId() == null ? null : categoryService.getOrThrow(source.categoryId()))
                 .content(source.content()).questionType(source.questionType()).difficultyLevel(source.difficultyLevel())
                 .expectedAnswer(source.expectedAnswer()).explanation(source.explanation()).presentation(source.presentation()).source(source.source()).sourceLabel(source.sourceLabel())
                 .sourceUrl(source.sourceUrl()).sourceExcerpt(source.sourceExcerpt()).sourceType(sourceType).sourceRefId(sourceRef)
@@ -366,7 +366,8 @@ public class QuestionService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không được đọc đáp án");
     }
     private QuestionResponse fullResponse(Question q) {
-        return QuestionResponse.builder().id(q.getId()).categoryId(q.getCategory().getId()).categoryName(q.getCategory().getName())
+        return QuestionResponse.builder().id(q.getId()).categoryId(q.getCategory() == null ? null : q.getCategory().getId())
+                .categoryName(q.getCategory() == null ? null : q.getCategory().getName())
                 .content(q.getContent()).questionType(q.getQuestionType()).difficultyLevel(q.getDifficultyLevel())
                 .source(q.getSource()).createdAt(q.getCreatedAt()).updatedAt(q.getUpdatedAt()).createdBy(q.getCreatedBy())
                 .questionVersion(q.getQuestionVersion()).status(q.getStatus()).scope(q.getScope())
