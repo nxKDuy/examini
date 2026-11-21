@@ -242,6 +242,7 @@ public class QuestionImportService {
         if (material != null && material.length() > AI_MAX_MATERIAL) throw bad("Tài liệu tối đa " + AI_MAX_MATERIAL + " ký tự");
         var examples = Boolean.FALSE.equals(request.useBankExamples()) || request.categoryId() == null ? List.<String>of()
                 : ownContents(actor.userId(), request.categoryId(), AI_EXAMPLES, difficulty, types);
+        int exampleCount = examples.size();
         if (!Boolean.FALSE.equals(request.useBankExamples()) && types.contains(QuestionType.MULTIPLE_CHOICE)
                 && examples.size() < AI_EXAMPLES) {
             var liveExamples = huggingFace.examples(Math.min(3, AI_EXAMPLES - examples.size()));
@@ -251,7 +252,7 @@ public class QuestionImportService {
                 : ownContents(actor.userId(), request.categoryId(), AI_DUPLICATE_SCOPE, null, List.of());
         boolean useWeb = material == null && !Boolean.FALSE.equals(request.useWebKnowledge()) && knowledge.webEnabled();
         var generation = new AiGeneration(topic, ai.model(), count, types, difficulty, language, material != null,
-                material == null ? 0 : material.length(), examples.size(), useWeb, List.of());
+                material == null ? 0 : material.length(), exampleCount, useWeb, List.of());
         var now = LocalDateTime.now();
         var job = jobs.saveAndFlush(QuestionImportJob.builder().ownerUserId(actor.userId()).fileName(fileName("AI · " + truncate(topic, 200)))
                 .fileKind(QuestionImportJob.FileKind.AI).fileSize(material == null ? 0 : material.length()).status(Status.PROCESSING)
@@ -292,14 +293,16 @@ public class QuestionImportService {
                 notes.add("Đã dùng kết quả AI đã lưu trong cache");
             } else {
                 result = generateBatched(grounded);
-                aiCache.put(grounded, ai.model(), result);
             }
             model = result.model();
             drafts = AiDrafts.build(result.candidates(), prompt.count(), prompt.difficulty(), existing);
             // Rule-based drafts are built from the material itself; only model output gets the cross-check.
-            if (!drafts.items().isEmpty() && model != null && !model.startsWith("local")) drafts = keyCheck.verify(drafts, k.text(), prompt.language());
             if (drafts.items().isEmpty()) failure = "AI không tạo được câu hỏi hợp lệ; thử đổi chủ đề hoặc tài liệu";
-            else drafts = new AiDrafts.Drafts(drafts.items(), concat(concat(notes, result.warnings()), drafts.warnings()));
+            else {
+                if (cached.isEmpty()) aiCache.put(grounded, ai.model(), result);
+                if (model != null && !model.startsWith("local")) drafts = keyCheck.verify(drafts, k.text(), prompt.language());
+                drafts = new AiDrafts.Drafts(drafts.items(), concat(concat(notes, result.warnings()), drafts.warnings()));
+            }
         } catch (AiQuestionGenerator.GenerationException e) { failure = e.getMessage(); }
         catch (RuntimeException e) { failure = "Không tạo được câu hỏi bằng AI"; }
         String reason = failure == null ? null : truncate(failure + (notes.isEmpty() ? "" : " (" + String.join("; ", notes) + ")"), 1000);
@@ -481,7 +484,9 @@ public class QuestionImportService {
     void validate(QuestionImportItem item) {
         var errors = new ArrayList<ItemError>();
         Category category = null;
-        if (item.getCategoryId() != null && (category = categories.findById(item.getCategoryId()).orElse(null)) == null)
+        if (item.getCategoryId() == null)
+            errors.add(new ItemError("CATEGORY_REQUIRED", "Cần chọn danh mục"));
+        else if ((category = categories.findById(item.getCategoryId()).orElse(null)) == null)
             errors.add(new ItemError("CATEGORY_NOT_FOUND", "Danh mục không tồn tại"));
         var options = options(item);
         boolean choice = item.getQuestionType() == QuestionType.MULTIPLE_CHOICE || item.getQuestionType() == QuestionType.TRUE_FALSE
