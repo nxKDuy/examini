@@ -6,7 +6,7 @@ import { Notice } from '../../components/ui'
 import { errorText } from '../../lib/errors'
 import { formatDateTime } from '../../lib/format'
 import { t, useT } from '../../lib/i18n'
-import { feedUrl, googleSubscribeUrl, isLocalAddress, syncApi, webcalUrl } from './calendarSync'
+import { feedUrl, googleSubscribeUrl, isLocalAddress, syncApi, webcalUrl } from './calendarSyncApi'
 
 /**
  * "Sync to my phone/computer calendar": one secret subscription link per account. Calendar apps refresh it, so new,
