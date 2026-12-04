@@ -58,6 +58,8 @@ public class ExamController {
     @GetMapping("/{id}/members") public Map<UUID,Exam.MemberRole> members(@PathVariable UUID id,@RequestAttribute UUID actor){var e=core.load(id);core.require(e,actor,false);return e.getMembers();}
     @GetMapping("/{id}/integrity/policy") public IntegrityPolicy integrityPolicy(@PathVariable UUID id,@RequestAttribute UUID actor){var e=core.load(id);if(!participantRows.existsByExamIdAndUserId(id,actor))core.require(e,actor,false);return e.getIntegrityPolicy();}
     @PutMapping("/{id}/integrity/policy") public IntegrityPolicy integrityPolicy(@PathVariable UUID id,@RequestAttribute UUID actor,@RequestBody IntegrityPolicy policy){core.integrityPolicy(id,actor,policy);return core.load(id).getIntegrityPolicy();}
+    public record AttemptLimitRequest(Integer attemptLimit,String reason){}
+    @PutMapping("/{id}/attempt-limit") public java.util.Map<String,Integer> attemptLimit(@PathVariable UUID id,@RequestAttribute UUID actor,@RequestBody AttemptLimitRequest req){return java.util.Map.of("attemptLimit",core.raiseAttemptLimit(id,actor,req==null?null:req.attemptLimit(),req==null?null:req.reason()));}
     @PutMapping("/{id}/integrity/lock") public ExamCore.IntegrityControl integrityLock(@PathVariable UUID id,@RequestAttribute UUID actor,@RequestBody(required=false) LifecycleAction request){return core.integrityControl(id,actor,true,request==null?null:request.reason());}
     @PutMapping("/{id}/integrity/unlock") public ExamCore.IntegrityControl integrityUnlock(@PathVariable UUID id,@RequestAttribute UUID actor){return core.integrityControl(id,actor,false,null);}
     @PutMapping("/{id}/policy") public void policy(@PathVariable UUID id,@RequestAttribute UUID actor,@RequestBody ExamCore.Policy p){core.policy(id,actor,p);}

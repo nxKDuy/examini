@@ -200,6 +200,10 @@ class JwtAuthFilterTest {
                     .header("X-User-Id", "spoofed").build());
             assertNull(forwarded.getRequest().getHeaders().getFirst("X-User-Id"), path);
         }
+        ServerWebExchange check = forward(MockServerHttpRequest.post("/public-questions/123e4567-e89b-12d3-a456-426614174000/check")
+                .header("X-User-Id", "spoofed").build());
+        assertNull(check.getRequest().getHeaders().getFirst("X-User-Id"), "guest answer checks stay anonymous");
+        assertRejected(MockServerHttpRequest.post("/public-questions/123e4567-e89b-12d3-a456-426614174000/fork").build());
         assertRejected(MockServerHttpRequest.put("/public-questions/123e4567-e89b-12d3-a456-426614174000/bookmark").build());
         assertRejected(MockServerHttpRequest.post("/public-questions/123e4567-e89b-12d3-a456-426614174000/view").build());
         assertRejected(MockServerHttpRequest.put("/public-questions/123e4567-e89b-12d3-a456-426614174000/rating").build());

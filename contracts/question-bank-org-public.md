@@ -174,3 +174,12 @@ Provider reviewed `fbb5094`, integrated vào MAIN. Frontend/runtime validation c
 
 Frontend không được coi field explanation là dữ liệu Public/candidate-safe; author
 editor dùng trusted author API, Student result chỉ dùng Grading policy-filtered DTO.
+
+## Luyện tập tại chỗ trên ngân hàng công khai (2026-12-04)
+
+- `POST /public-questions/{id}/check` — khách (không cần đăng nhập) hoặc người dùng. Body `{ itemId, answer }`
+  (`answer` cùng định dạng với bài làm, ≤ 20 000 ký tự; `itemId` là id item của bài đăng, bài một câu có thể gửi id bài đăng).
+  Chấm theo snapshot bất biến của bài đăng `PUBLISHED`, cùng luật với luyện tập trong exam-session-service (`PracticeScoring`).
+  Trả về `{ itemId, share, correct, correctAnswers[], correctOptionIds[], parts, explanation }`; đáp án chỉ lộ sau khi kiểm tra.
+  404 bài đăng đã gỡ/không có item; 409 câu `ESSAY`/`SPEAKING`; 400 thiếu câu trả lời. Không lưu gì.
+- Gateway cho phép POST này không cần token và giới hạn `gateway.rate-limit.public-check-per-minute` (mặc định 600/phút/địa chỉ).

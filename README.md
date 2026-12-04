@@ -58,10 +58,73 @@ chuyển tab, camera); chấm tay có **AI gợi ý điểm** tự luận (đọ
 
 ## Chạy bằng Docker (khuyến nghị)
 
+Trên Windows, mở Docker Desktop rồi chạy `start.bat`. Script tự build image, đợi các dịch vụ healthy, kiểm tra database
+notification và nạp dữ liệu demo. Cần cài Python 3 để chạy bước seed.
+
+Trên macOS/Linux, chạy:
+
 ```bash
-./scripts/secrets.sh unlock   # giải mã .env.enc → .env (hỏi mật khẩu một lần, có thể lưu vào .env.key)
-docker compose up -d --build  # lần đầu mất vài phút; đợi mọi container "healthy": docker compose ps
+set -e
+export DOCKER_CONFIG="$HOME/.docker"
+docker compose version
+docker buildx version
+docker compose -p datn up -d --wait --wait-timeout 600 postgres
+docker compose -p datn exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres' < docker/postgres/ensure-notification-db.sql
+docker compose -p datn up -d --build --wait --wait-timeout 600
+python3 scripts/seed_demo.py
+docker compose -p datn ps
 ```
+
+Docker Desktop đặt Compose và Buildx trong `~/.docker/cli-plugins`. Nếu `DOCKER_CONFIG` đang trỏ tới thư mục khác,
+Docker không tìm thấy plugin và có thể fallback sang builder cũ. Dùng `export DOCKER_CONFIG="$HOME/.docker"` trong
+terminal trước khi chạy lệnh. Luôn giữ `-p datn` để Compose tìm đúng container/volume hiện có; bỏ tùy chọn này có thể
+gây xung đột tên container. Không chạy bước seed nếu bất kỳ lệnh khởi động/build nào thất bại.
+
+`docker compose build -d` không phải cú pháp hợp lệ: `-d` dùng với `up`, còn `build` chỉ build image. Lệnh gộp đúng là
+`docker compose -p datn up -d --build`.
+
+Máy mới chưa có `.env` thì giải mã `.env.enc` bằng `./scripts/secrets.sh unlock`; nếu không có file mã hoá, tạo `.env`
+từ `.env.example` và điền cấu hình.
+Seed cần tài khoản quản trị bootstrap (`AUTH_BOOTSTRAP_EMAIL` và `AUTH_BOOTSTRAP_PASSWORD`) trong `.env`. Lần đầu build
+có thể mất vài phút; lần seed có thể mất thêm thời gian để tạo đề thi, bài làm và thống kê.
+
+### Khắc phục lỗi Docker không build được trên macOS
+
+Nếu lệnh build dừng với `error listing credentials` hoặc `docker-credential-desktop` trả `(-50)`, daemon và cấu hình
+Compose có thể vẫn bình thường; lỗi nằm ở Docker Desktop credential helper/Keychain. Kiểm tra:
+
+```bash
+docker info --format 'Docker server: {{.ServerVersion}}'
+printf 'DOCKER_CONFIG=%s\n' "${DOCKER_CONFIG:-<unset>}"
+export DOCKER_CONFIG="$HOME/.docker"
+docker compose version
+docker buildx version
+```
+
+Nếu sau khi đặt `DOCKER_CONFIG` về `~/.docker` Buildx vẫn không có, cập nhật hoặc khởi động lại Docker Desktop; kiểm tra
+lại hai lệnh `docker compose version` và `docker buildx version` trước khi build. Nếu build báo
+`error listing credentials` hoặc credential helper trả `(-50)`:
+
+1. Mở Docker Desktop → **Troubleshoot** → **Restart Docker Desktop**; sau đó thử lại.
+2. Cập nhật Docker Desktop, đăng xuất rồi đăng nhập lại trong Docker Desktop.
+3. Mở **Keychain Access**, kiểm tra keychain `login` đang được mở khóa. Nếu macOS hỏi quyền truy cập cho Docker Desktop,
+   chỉ chấp thuận ứng dụng Docker Desktop chính thức. Không xoá toàn bộ Keychain hoặc các credential khác.
+4. Chạy lại `docker buildx version`, sau đó build lại bằng `docker compose`; không dùng legacy builder với Dockerfile có
+   `RUN --mount`.
+
+Sau khi credential helper hoạt động, chạy lại từ thư mục gốc. Các lệnh dưới đây không xoá volume hay database đang có:
+
+```bash
+export DOCKER_CONFIG="$HOME/.docker"
+docker compose -p datn up -d --wait --wait-timeout 600 postgres
+docker compose -p datn exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres' < docker/postgres/ensure-notification-db.sql
+docker compose -p datn up -d --build --wait --wait-timeout 600
+python3 scripts/seed_demo.py
+docker compose -p datn ps
+```
+
+Trên Windows, chạy lại `start.bat` sau khi credential helper đã hết lỗi; script sẽ build và seed tự động. Nếu lệnh
+kiểm tra đã thành công nhưng build vẫn báo lỗi, xem log dịch vụ bằng `docker compose -p datn logs --tail=100`.
 
 **Khoá bí mật (.env).** Repo chỉ chứa `.env.enc` — bản mã hoá AES-256 của `.env` (khoá AI, mật khẩu CSDL, JWT…), nên
 máy quét khoá của GitHub/Google/Groq không đọc được và không tự khoá. Mật khẩu giải mã được gửi riêng cho thành viên,
@@ -81,8 +144,10 @@ mô hình giải lại để phát hiện đáp án sai trước khi giáo viên
 
 ### Dữ liệu demo
 
+`start.bat` tự chạy bước này sau khi Docker build thành công. Trên macOS/Linux hoặc khi muốn nạp lại thủ công, chạy:
+
 ```bash
-python3 scripts/seed_demo.py   # sau khi mọi container healthy; chạy lại không tạo trùng
+python3 scripts/seed_demo.py   # sau khi mọi container healthy; nếu đã seed, script sẽ không tạo trùng
 ```
 
 Tạo qua API thật nên mọi service đều có dữ liệu khớp nhau: 4 giáo viên, 24 học sinh thuộc 2 lớp (tổ chức), 4 môn với
@@ -96,12 +161,13 @@ biểu đồ Tiến bộ / Thống kê có dữ liệu. Mật khẩu chung `Exam
 | Học sinh | `hs01@examini.demo` … `hs24@examini.demo` (hs01–12 nhóm A, hs13–24 nhóm B) |
 | Admin | tài khoản bootstrap trong `.env` |
 
-Chỉ dùng cho môi trường demo/phát triển. Xoá sạch để seed lại: `docker compose down -v && docker compose up -d`.
+Chỉ dùng cho môi trường demo/phát triển. Để tạo lại dữ liệu demo, cần xoá dữ liệu hiện tại trước (lệnh sau xoá tất cả
+database và volume của project `datn`): `docker compose -p datn down -v && docker compose -p datn up -d --build --wait && python3 scripts/seed_demo.py`.
 
 ## Phát triển cục bộ
 
 ```bash
-docker compose up -d postgres redis rabbitmq eureka-server   # hạ tầng
+docker compose -p datn up -d postgres redis rabbitmq eureka-server   # hạ tầng
 mvn -pl auth-service spring-boot:run                          # chạy service đang sửa (tương tự cho service khác)
 cd frontend && npm ci && npm run dev                          # http://localhost:3000, proxy API về gateway :8080
 ```
@@ -110,11 +176,11 @@ cd frontend && npm ci && npm run dev                          # http://localhost
 chạy Vite trong Docker bằng file override:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev up -d frontend-dev
+docker compose -p datn -f docker-compose.yml -f docker-compose.dev.yml --profile dev up -d frontend-dev
 ```
 
 Mở **http://localhost:3000**. Mã nguồn `frontend/` được mount trực tiếp và Vite HMR tự cập nhật khi lưu file.
-Dừng chế độ này bằng `docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile dev down`.
+Dừng chế độ này bằng `docker compose -p datn -f docker-compose.yml -f docker-compose.dev.yml --profile dev down`.
 Chế độ production tại **http://localhost** vẫn dùng image nginx và chỉ cần rebuild khi muốn kiểm tra bản đóng gói.
 
 ## Kiểm thử
@@ -132,7 +198,7 @@ thi → học sinh nhận thông báo (kiểm tra cả màn hình điện thoạ
 và trang thống kê của quản trị:
 
 ```bash
-docker compose up -d && python3 scripts/seed_demo.py
+docker compose -p datn up -d && python3 scripts/seed_demo.py
 cd frontend && npx playwright install chromium         # lần đầu
 E2E_BASE_URL=http://localhost:${WEB_PORT:-80} npm run e2e
 # thêm E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD (tài khoản bootstrap) để chạy cả phần quản trị; E2E_HEADED=1 để xem trình duyệt
@@ -155,8 +221,8 @@ CI (GitHub Actions) chạy test backend với PostgreSQL/Redis/Mailpit, kiểm t
   `GATEWAY_RATE_LIMIT_SIGN_IN_PER_MINUTE`… hoặc tắt bằng `GATEWAY_RATE_LIMIT_ENABLED=false`.
 - **Ảnh camera giám sát** tự xoá sau `CAMERA_RETENTION_DAYS` ngày kể từ hạn thi.
 - **Nâng cấp từ bản cũ:** volume file đính kèm tạo trước bản sửa quyền thư mục thuộc root nên service không ghi được;
-  chạy một lần `docker compose exec -u 0 question-bank-service chown -R appuser:appgroup /data` và
-  `docker compose exec -u 0 exam-session-service chown -R appuser:appgroup /data`.
+  chạy một lần `docker compose -p datn exec -u 0 question-bank-service chown -R appuser:appgroup /data` và
+  `docker compose -p datn exec -u 0 exam-session-service chown -R appuser:appgroup /data`.
 - **Production:** đặt `APP_BASE_URL` đúng tên miền, cấu hình SMTP, `AUTH_RESET_LOG_LINKS=false`, đặt HTTPS phía trước nginx.
 
 ## Cấu trúc thư mục

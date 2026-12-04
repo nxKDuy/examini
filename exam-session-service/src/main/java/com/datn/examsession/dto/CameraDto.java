@@ -22,6 +22,8 @@ public final class CameraDto {
     /** Face verification at exam entry against the student's profile. */
     public record Identity(CameraIdentityCheck.Outcome outcome, Double distance, double threshold, int attempts, int maxAttempts,
                            boolean mayContinue, Instant checkedAt, Instant profileCreatedAt) {}
+    /** Student, own attempt: whether a face profile exists and this attempt's settled check, to skip the manual photo. */
+    public record IdentityState(boolean profile, Identity identity) {}
     /** Staff view of one attempt; {@code profile} tells whether the student's profile photo can be fetched. */
     public record SessionCamera(UUID sessionId, UUID userId, Event reference, Recording recording, List<Event> events, Retention retention,
                                 Identity identity, boolean profile) {}

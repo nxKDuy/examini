@@ -24,6 +24,7 @@ public class QuestionController {
     private final ExamEligibilityService eligibility;
     private final com.datn.questionbank.service.ai.AiQuestionReview review;
     private final com.datn.questionbank.service.ai.AiMatrixPlanner planner;
+    private final com.datn.questionbank.service.MatrixImport matrixImport;
 
     private QuestionActor actor(HttpServletRequest request) {
         Object actor = request.getAttribute(QuestionActor.class.getName());
@@ -68,6 +69,9 @@ public class QuestionController {
     /** Exam matrix from a sentence (AI fills the counts over the given topics; the teacher reviews it). */
     @PostMapping("/ai/matrix-plan")
     public com.datn.questionbank.service.ai.AiMatrixPlanner.Plan matrixPlan(@RequestBody com.datn.questionbank.service.ai.AiMatrixPlanner.Request body, HttpServletRequest req) { return planner.plan(body, actor(req)); }
+    /** Exam matrix read from the school's file (Excel/CSV/Word table directly; photo/PDF via OCR + AI). Nothing stored. */
+    @PostMapping(value = "/ai/matrix-import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public com.datn.questionbank.service.MatrixImport.Result matrixImport(@RequestParam org.springframework.web.multipart.MultipartFile file, HttpServletRequest req) { return matrixImport.read(file, actor(req)); }
     /** AI review of one question (rule checks + independent solve + short critique); changes nothing. */
     @PostMapping("/{id}/ai-review")
     public com.datn.questionbank.service.ai.AiQuestionReview.Review aiReview(@PathVariable UUID id, HttpServletRequest req) { return review.review(id, actor(req)); }

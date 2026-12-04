@@ -163,7 +163,7 @@ function Detail({ exam, role, members }: { exam: Exam; role?: string; members: R
         {tab === 'participation' && <Participation exam={exam} manage={manage} />}
         {tab === 'collaborators' && <Collaborators exam={exam} owner={role === 'OWNER'} members={members} />}
         {tab === 'attempts' && <Attempts exam={exam} />}
-        {tab === 'integrity' && staff && <IntegrityTab examId={exam.id} policy={exam.integrityPolicy} manage={manage} live={exam.status === 'OPEN'} />}
+        {tab === 'integrity' && staff && <IntegrityTab examId={exam.id} policy={exam.integrityPolicy} manage={manage} live={exam.status === 'OPEN'} editable={manage && exam.status !== 'CLOSED' && exam.status !== 'COMPLETED'} />}
         {tab === 'analytics' && manage && <ExamAnalyticsPanel examId={exam.id} actorId={actorId} examTitle={exam.title} />}
         {tab === 'audit' && <Audit exam={exam} />}
       </div>
@@ -282,12 +282,12 @@ function Participation({ exam, manage }: { exam: Exam; manage: boolean }) {
             {exam.accessMode === 'JOIN_CODE' && <div><dt>{t('Mã tham gia')}</dt><dd className="mono">{exam.code}</dd></div>}
             <div><dt>{t('Người tham gia tối đa')}</dt><dd>{exam.maxParticipants}</dd></div>
             <div><dt>{t('Phiên làm bài đồng thời')}</dt><dd>{exam.maxConcurrentSessions}</dd></div>
-            <div><dt>{t('Lượt làm bài mỗi thí sinh')}</dt><dd>{exam.attemptLimit}</dd></div>
+            <div><dt>{t('Lượt làm bài mỗi thí sinh')}</dt><dd>{exam.attemptLimit}{manage && exam.status !== 'CLOSED' && exam.status !== 'COMPLETED' && <span className="xsmall muted"> · {t('thêm lượt ở “Cấp thêm lượt” bên dưới')}</span>}</dd></div>
           </dl>
         )}
       </Section>
       <Section title={t('Thí sinh')} description={t('Danh sách, số liệu và lượt làm bài lấy từ máy chủ. Người xem Giám thị chỉ xem.')} bodyClassName="card-body">
-        <ParticipantsSection examId={exam.id} examStatus={exam.status} maxParticipants={exam.maxParticipants} manage={manage} />
+        <ParticipantsSection examId={exam.id} examStatus={exam.status} maxParticipants={exam.maxParticipants} manage={manage} attemptLimit={exam.attemptLimit} />
       </Section>
     </div>
   )

@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RateLimitFilterTest {
-    final RateLimitFilter filter = new RateLimitFilter(true, new RateLimitFilter.Limits(5, 20, 10, 60), Clock.systemUTC());
+    final RateLimitFilter filter = new RateLimitFilter(true, new RateLimitFilter.Limits(5, 20, 10, 60, 30), Clock.systemUTC());
     final AtomicInteger passed = new AtomicInteger();
     final GatewayFilterChain chain = ex -> { passed.incrementAndGet(); return Mono.empty(); };
 
@@ -50,7 +50,7 @@ class RateLimitFilterTest {
     }
 
     @Test void disabledFilterPassesEverything() {
-        var off = new RateLimitFilter(false, new RateLimitFilter.Limits(1, 1, 1, 1), Clock.systemUTC());
+        var off = new RateLimitFilter(false, new RateLimitFilter.Limits(1, 1, 1, 1, 1), Clock.systemUTC());
         for (int i = 0; i < 5; i++) {
             var ex = MockServerWebExchange.from(MockServerHttpRequest.post("/auth/login").header("X-Forwarded-For", "10.1.1.1").build());
             off.filter(ex, chain).block();

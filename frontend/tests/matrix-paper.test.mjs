@@ -105,3 +105,53 @@ test('exam codes: deterministic per code, different between codes, keys follow t
   assert.equal(plain.items[1].key, 'B')
   assert.equal(pm.makeVersions('e', qs, { ...opts, codes: 99 }).length, 24)
 })
+
+test('matrix import: topics matched by name without accents, unknown ones reported', () => {
+  const cats = [{ id: 'a', name: 'Hàm số' }, { id: 'b', name: 'Mũ – logarit' }, { id: 'c', name: 'Tích phân' }]
+  const rows = [{ name: 'HAM SO', easy: 2, medium: 1, hard: 0 }, { name: 'Chủ đề 2: Mũ - Logarit', easy: 1, medium: 1, hard: 1 },
+    { name: 'Hàm số', easy: 1, medium: 0, hard: 1 }, { name: 'Số phức', easy: 3, medium: 0, hard: 0 }]
+  const r = mx.matchImported(rows, cats)
+  assert.deepEqual(r.unmatched.map(x => x.name), ['Số phức'])
+  const m = mx.applyImported(mx.emptyMatrix(), r.matched, { HARD: 0.5 })
+  assert.deepEqual(m.topics.map(t => t.categoryId), ['a', 'b'])
+  assert.deepEqual(m.counts.a, { EASY: 3, MEDIUM: 1, HARD: 1 })
+  assert.equal(m.points.HARD, 0.5)
+  assert.equal(m.points.EASY, 0.25)
+})
+
+test('matrix template: CSV the import reads, with current counts and points', () => {
+  let m = { ...mx.emptyMatrix(), topics: [{ categoryId: 'a', name: 'Hàm số, đồ thị' }] }
+  m = mx.setCell(m, 'a', 'MEDIUM', 4)
+  const csv = mx.matrixCsv(['Hàm số, đồ thị'], m)
+  assert.ok(csv.startsWith('﻿Chủ đề,Dễ (Nhận biết)'))
+  assert.ok(csv.includes('"Hàm số, đồ thị",0,4,0'))
+  assert.ok(csv.includes('Điểm mỗi câu,0.25,0.25,0.25'))
+})
+
+test('points for a 10-point scale: exact when possible, harder levels take the remainder', () => {
+  const at = (e, md, h) => { let m = base(); m = mx.setCell(m, 'a', 'EASY', e); m = mx.setCell(m, 'b', 'MEDIUM', md); m = mx.setCell(m, 'c', 'HARD', h); return m }
+  assert.deepEqual(mx.pointsForTotal(at(16, 16, 8)), { points: { EASY: 0.25, MEDIUM: 0.25, HARD: 0.25 }, total: 10, exact: true })
+  const r = mx.pointsForTotal(at(10, 10, 4))
+  assert.equal(r.exact, true)
+  assert.equal(Math.round((10 * r.points.EASY + 10 * r.points.MEDIUM + 4 * r.points.HARD) * 100) / 100, 10)
+  assert.ok(r.points.HARD >= r.points.MEDIUM && r.points.MEDIUM >= r.points.EASY)
+  const odd = mx.pointsForTotal(at(12, 12, 6))
+  assert.equal(odd.exact, false)
+  assert.ok(Math.abs(odd.total - 10) <= 0.15)
+})
+
+test('free-text topics: typed names link to existing categories, others stay new; ids merge on remap', () => {
+  const cats = [{ id: 'a', name: 'Hàm số' }, { id: 'b', name: 'Logarit' }]
+  let n = 0
+  const fresh = () => `new-${++n}`
+  let m = { ...mx.emptyMatrix(), topics: [{ categoryId: 'x1', name: 'ham so' }, { categoryId: 'b', name: 'Số phức' }, { categoryId: 'x2', name: 'Tích phân' }] }
+  m = mx.setCell(m, 'x1', 'EASY', 2); m = mx.setCell(m, 'b', 'HARD', 1); m = mx.setCell(m, 'x2', 'MEDIUM', 3)
+  const linked = mx.linkTopics(m, cats, fresh)
+  // "ham so" is the existing "Hàm số"; "Số phức" was renamed away from Logarit so it becomes new; "Tích phân" keeps its temporary id.
+  assert.deepEqual(linked.topics.map(t => t.categoryId), ['a', 'new-1', 'x2'])
+  assert.deepEqual(linked.counts['new-1'], { HARD: 1 })
+  assert.equal(mx.linkTopics(linked, cats, fresh), linked)
+  const merged = mx.remapTopics(linked, new Map([['x2', 'a']]))
+  assert.deepEqual(merged.topics.map(t => t.categoryId), ['a', 'new-1'])
+  assert.deepEqual(merged.counts.a, { EASY: 2, MEDIUM: 3 })
+})

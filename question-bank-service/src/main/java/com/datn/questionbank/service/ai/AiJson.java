@@ -7,9 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
 
 /** Shared structured-output schema and parser for LLM providers. */
-final class AiJson {
+public final class AiJson {
     private AiJson() {}
-    static final ObjectMapper JSON = new ObjectMapper();
+    public static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * Parses {"questions":[...]} (or a bare array, optionally inside a ``` fence) into candidates. Models without a
@@ -76,7 +76,7 @@ final class AiJson {
     }
 
     private static String text(JsonNode node) { return node == null || node.isMissingNode() || node.isNull() ? null : node.asText(); }
-    static String stripFence(String s) {
+    public static String stripFence(String s) {
         String t = s.strip();
         if (t.startsWith("```")) { t = t.replaceFirst("^```[a-zA-Z]*\\s*", ""); if (t.endsWith("```")) t = t.substring(0, t.length() - 3); }
         return t.strip();

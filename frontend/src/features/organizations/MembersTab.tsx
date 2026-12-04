@@ -79,7 +79,7 @@ export default function MembersTab({ org }: { org: Organization }) {
         </section>
         {selected && <MemberPanel key={selected.membershipId} org={org} member={selected} narrow={narrowPanel} onClose={() => setSelectedId(null)} onReload={reload} />}
       </div>
-      {inviting && <InviteDialog org={org} onClose={() => setInviting(false)} onDone={created => { setInviting(false); setFlash(created ? t('Đã gửi lời mời. Lời mời hết hạn sau 7 ngày.') : t('Người này đã có lời mời đang chờ với cùng vai trò; không gửi thêm.')) }} />}
+      {inviting && <InviteDialog org={org} onClose={() => setInviting(false)} onDone={summary => { setInviting(false); setFlash(`${summary} ${t('Lời mời hết hạn sau 7 ngày.')}`) }} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Globe2, ListChecks } from 'lucide-react'
+import { Globe2, History, ListChecks, PlayCircle, RotateCcw } from 'lucide-react'
 import { examApi } from './examApi'
 import JoinCodeForm from './JoinCodeForm'
 import { calendarApi, type CalendarItem } from '../calendar/calendarApi'
@@ -69,20 +69,29 @@ export default function MyExamsPage() {
           : sorted.map(e => {
             const item = byId.get(e.id)
             const w = item ? windowText(item, viewerTz) : null
-            // A submitted paper goes straight to its result (score, review, AI tutor); anything else to the lobby.
-            const done = !!item?.latestSessionId && ['SUBMITTED', 'AUTO_SUBMITTED', 'CLOSED'].includes(item.calendarState) && !!item.latestSessionStatus && item.latestSessionStatus !== 'IN_PROGRESS'
+            // Every row offers what can be done next: continue, retake, result and the attempt history (lobby).
+            const done = !!item?.latestSessionId && !!item.latestSessionStatus && item.latestSessionStatus !== 'IN_PROGRESS'
+            const resume = !!item?.latestSessionId && (item.canResume || item.latestSessionStatus === 'IN_PROGRESS')
+            const retake = done && !!item?.canStart && !resume
             return (
-              <Link key={e.id} to={done ? `/exam/result/${item!.latestSessionId}` : `/exam/lobby/${e.id}`} className="list-item" style={{ textDecoration: 'none' }}>
+              <div key={e.id} className="list-item my-exam-row">
                 <div className="spread">
-                  <strong style={{ color: '#000', fontWeight: 400, fontSize: '1.1rem' }}>{e.title}</strong>
-                  <span className="row" style={{ gap: 10 }}>{done && <span className="small" style={{ color: 'var(--color-accent)' }}>{t('Xem kết quả')} →</span>}{item && <StateBadge state={item.calendarState} />}</span>
+                  <Link to={`/exam/lobby/${e.id}`} style={{ color: '#000', fontWeight: 400, fontSize: '1.1rem', textDecoration: 'none' }}>{e.title}</Link>
+                  {item && <StateBadge state={item.calendarState} />}
                 </div>
                 <div className="xsmall muted" style={{ marginTop: 4 }}>
                   {item ? cardMetrics(item, nowMs).join(' · ') : t('{0} phút · {1} câu · {2} điểm', { 0: e.durationMinutes, 1: e.questionIds.length, 2: e.totalScore ?? 0 })}
                   {w && <> · {w.primary}{w.zone && <> · {w.zone}</>}</>}
                 </div>
                 {w?.mine && <div className="xsmall muted">{w.mine}</div>}
-              </Link>
+                <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                  {resume && <Link to={`/exam/take/${item!.latestSessionId}`} className="btn btn-primary btn-sm"><PlayCircle size={14} aria-hidden /> {t('Làm tiếp')}</Link>}
+                  {retake && <Link to={`/exam/lobby/${e.id}`} className="btn btn-primary btn-sm"><RotateCcw size={14} aria-hidden /> {item!.attemptsRemaining != null ? t('Làm lại (còn {0} lượt)', { 0: item!.attemptsRemaining }) : t('Làm lại')}</Link>}
+                  {!done && !resume && <Link to={`/exam/lobby/${e.id}`} className="btn btn-secondary btn-sm">{t('Vào phòng chờ')}</Link>}
+                  {done && <Link to={`/exam/result/${item!.latestSessionId}`} className="btn btn-secondary btn-sm">{t('Xem kết quả')}</Link>}
+                  {(done || resume) && <Link to={`/exam/lobby/${e.id}#attempts`} className="btn btn-ghost btn-sm"><History size={14} aria-hidden /> {t('Lịch sử các lượt')}</Link>}
+                </div>
+              </div>
             )
           })}
       </Section>

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { MediaList, PassageView } from '../question-bank/media/QuestionMedia'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, Dumbbell, Hourglass, PenLine, PlayCircle, Sparkles } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Dumbbell, History, Hourglass, PenLine, PlayCircle, RotateCcw, Sparkles } from 'lucide-react'
+import { calendarApi } from '../calendar/calendarApi'
 import { examApi, type ResultItem } from './examApi'
 import { errorText } from '../../lib/errors'
 import { useLangStore } from '../../lib/i18n'
@@ -20,7 +21,9 @@ export default function ExamResultPage() {
   const { id } = useParams()
   const user = useAuthStore(s => s.user)
   const result = useQuery({ queryKey: ['result', id], queryFn: () => examApi.result(id!), refetchInterval: q => studentPolls(q.state.data?.status) })
-  const examId = Object.entries(attemptsFor(user?.id)).find(([, sid]) => sid === id)?.[0]
+  const examId = result.data?.examId ?? Object.entries(attemptsFor(user?.id)).find(([, sid]) => sid === id)?.[0]
+  // Retake straight from the result: the server says whether another attempt may start.
+  const avail = useQuery({ queryKey: ['availability', examId], queryFn: () => calendarApi.availability(examId!), enabled: !!examId, retry: false, staleTime: 15_000 })
   const exam = useQuery({ queryKey: ['lobby', examId], queryFn: () => examApi.lobby(examId!), enabled: !!examId && result.data?.status === 'GRADED', retry: false })
 
   if (result.isLoading) return <LoadingState rows={4} />
@@ -97,7 +100,12 @@ export default function ExamResultPage() {
           </ul>
         </details>
       )}
-      <div><Link to="/my-exams" className="btn btn-secondary">{t('Về Kỳ thi của tôi')}</Link></div>
+      <div className="row" style={{ gap: 8 }}>
+        {examId && avail.data?.canResume && avail.data.latestSessionId && avail.data.latestSessionId !== id && <Link to={`/exam/take/${avail.data.latestSessionId}`} className="btn btn-primary"><PlayCircle size={16} aria-hidden /> {t('Làm tiếp lượt đang dở')}</Link>}
+        {examId && avail.data?.canStart && !avail.data.canResume && <Link to={`/exam/lobby/${examId}`} className="btn btn-primary"><RotateCcw size={16} aria-hidden /> {avail.data.attemptsRemaining != null ? t('Làm lại (còn {0} lượt)', { 0: avail.data.attemptsRemaining }) : t('Làm lại')}</Link>}
+        {examId && <Link to={`/exam/lobby/${examId}`} className="btn btn-secondary"><History size={16} aria-hidden /> {t('Lịch sử các lượt')}</Link>}
+        <Link to="/my-exams" className="btn btn-ghost">{t('Về Kỳ thi của tôi')}</Link>
+      </div>
       </div>
       </div>
     </div>

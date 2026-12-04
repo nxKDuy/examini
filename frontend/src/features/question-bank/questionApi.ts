@@ -42,6 +42,10 @@ export interface QuestionInput {
   presentation?: Presentation | null
   questionVersion?: number
 }
+export interface MatrixImportResult {
+  method: 'TABLE' | 'AI'; topics: { name: string; easy: number; medium: number; hard: number }[]
+  points: Partial<Record<'EASY' | 'MEDIUM' | 'HARD', number>>; notes: string[]
+}
 export interface Page<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 export interface Filters {
   categoryId?: string; difficulty?: string; questionType?: string; status?: string
@@ -56,6 +60,11 @@ export interface MatrixPlan { cells: { categoryId: string; level: string; count:
 
 export const questionBankApi = {
   /** AI reads a sentence describing the exam and fills the matrix over the given topics. */
+  /** Exam matrix read from a file (Excel/CSV/Word table directly, photo/PDF via OCR + AI); topics by name, nothing stored. */
+  matrixImport: (file: File) => {
+    const form = new FormData(); form.append('file', file)
+    return api.post<MatrixImportResult>('/questions/ai/matrix-import', form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
+  },
   matrixPlan: (body: { description: string; questionType?: string; topics: { categoryId: string; name: string; available: Partial<Record<string, number>> }[] }) =>
     api.post<MatrixPlan>('/questions/ai/matrix-plan', body, { timeout: 60_000 }).then(r => r.data),
   /** AI review of one question; nothing is saved. */

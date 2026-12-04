@@ -2,51 +2,107 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ==========================================
-echo  Khoi dong DATN (Docker Desktop)
+echo  Khoi dong EXAMINI (Docker)
 echo ==========================================
 
-rem Khoa bi mat luu ma hoa tren repo (.env.enc): giai ma ra .env neu chua co.
-if not exist .env if exist .env.enc call :unlock
-if not exist .env (echo Chua co file .env. & pause & exit /b 1)
+where docker >nul 2>&1
+if errorlevel 1 (
+  echo Khong tim thay Docker. Hay cai va mo Docker Desktop truoc.
+  goto :fail
+)
+docker info >nul 2>&1
+if errorlevel 1 (
+  echo Docker Desktop chua san sang. Hay mo Docker Desktop va thu lai.
+  goto :fail
+)
 
-echo [1/4] Backend (Docker Compose)...
-docker compose -p datn up -d --wait --wait-timeout 60 postgres
-if errorlevel 1 (echo Loi khi khoi dong Postgres. & pause & exit /b 1)
-for /f "delims=" %%u in ('docker compose -p datn exec -T postgres printenv POSTGRES_USER') do set "DATN_DB_USER=%%u"
-docker compose -p datn exec -T postgres psql -v ON_ERROR_STOP=1 -U "%DATN_DB_USER%" -d postgres < docker\postgres\ensure-notification-db.sql
-if errorlevel 1 (echo Loi khi tao notification_db. & pause & exit /b 1)
-docker compose -p datn up -d --build --wait --wait-timeout 240
-if errorlevel 1 (echo Loi khi chay docker compose. Docker Desktop da bat chua? & pause & exit /b 1)
+rem BuildKit cache mounts require Docker Desktop's Buildx and Compose CLI plugins.
+docker buildx version >nul 2>&1
+if errorlevel 1 (
+  set "DOCKER_CONFIG=%USERPROFILE%\.docker"
+  docker buildx version >nul 2>&1
+  if errorlevel 1 (
+    echo Khong tim thay Docker Buildx. Kiem tra DOCKER_CONFIG hoac cap nhat Docker Desktop.
+    goto :fail
+  )
+)
+docker compose version >nul 2>&1
+if errorlevel 1 goto :legacy_compose
+set "COMPOSE=docker compose"
+goto :compose_ready
 
-echo [2/4] Cho API Gateway san sang...
-rem Cho den khi gateway route duoc toi auth-service (503 = chua dang ky Eureka)
-:wait
-set code=000
-for /f %%c in ('curl -s -o nul -w "%%{http_code}" -X POST http://localhost:8080/auth/login -H "Content-Type: application/json" -d "{}"') do set code=%%c
-if not "%code:~0,1%"=="4" (timeout /t 5 /nobreak >nul & goto wait)
+:legacy_compose
+echo Khong tim thay Docker Compose plugin. Kiem tra DOCKER_CONFIG hoac cap nhat Docker Desktop.
+goto :fail
 
-echo [3/4] Tao tai khoan test (bo qua neu da co)...
-call :reg teacher@examini.local  "Giao vien Test 1" TEACHER
-call :reg teacher2@examini.local "Giao vien Test 2" TEACHER
-call :reg student@examini.local  "Hoc sinh Test 1"  STUDENT
-call :reg student2@examini.local "Hoc sinh Test 2"  STUDENT
-call :reg student3@examini.local "Hoc sinh Test 3"  STUDENT
+:compose_ready
+rem Giai ma .env.enc neu chua co .env.
+if exist .env goto :env_ready
+if not exist .env.enc (
+  echo Chua co .env hoac .env.enc.
+  echo Hay tao .env tu .env.example va dien cau hinh truoc khi chay.
+  goto :fail
+)
+call :unlock
+if errorlevel 1 goto :fail
 
-echo [4/4] Frontend...
-if not exist frontend\node_modules (pushd frontend & call npm install & popd)
-pushd "%~dp0frontend"
-start "DATN Frontend" cmd /k "npm run dev -- --host 127.0.0.1 --port 3000 --strictPort"
-popd
+:env_ready
+if not exist .env (
+  echo Khong tao duoc .env.
+  goto :fail
+)
+
+echo [1/3] Khoi dong PostgreSQL va kiem tra database...
+call %COMPOSE% -p datn up -d --wait --wait-timeout 600 postgres
+if errorlevel 1 (
+  echo Khong khoi dong duoc PostgreSQL.
+  goto :fail
+)
+for /f "delims=" %%u in ('call %COMPOSE% -p datn exec -T postgres printenv POSTGRES_USER') do set "DATN_DB_USER=%%u"
+if not defined DATN_DB_USER (
+  echo Khong doc duoc POSTGRES_USER tu container.
+  goto :fail
+)
+call %COMPOSE% -p datn exec -T postgres psql -v ON_ERROR_STOP=1 -U "%DATN_DB_USER%" -d postgres < docker\postgres\ensure-notification-db.sql
+if errorlevel 1 (
+  echo Loi khi kiem tra database notification.
+  goto :fail
+)
+
+echo [2/3] Build va khoi dong toan bo he thong...
+call %COMPOSE% -p datn up -d --build --wait --wait-timeout 600
+if errorlevel 1 (
+  echo Build hoac khoi dong that bai. Xem log bang: %COMPOSE% -p datn logs
+  goto :fail
+)
+
+echo [3/3] Nap du lieu demo...
+where py >nul 2>&1
+if not errorlevel 1 (
+  py -3 scripts\seed_demo.py
+) else (
+  where python >nul 2>&1
+  if errorlevel 1 (
+    echo Can Python 3 de nap du lieu demo. Cai Python 3 roi chay lai start.bat.
+    goto :fail
+  )
+  python scripts\seed_demo.py
+)
+if errorlevel 1 (
+  echo Nap du lieu demo that bai. Kiem tra tai khoan admin bootstrap trong .env va log.
+  goto :fail
+)
 
 echo ==========================================
-echo  Frontend:    http://localhost:3000
+echo  Frontend:    http://localhost
 echo  API Gateway: http://localhost:8080
 echo  Eureka:      http://localhost:8761
 echo  RabbitMQ UI: http://localhost:15673
 echo.
-echo  Admin:   AUTH_BOOTSTRAP_EMAIL / AUTH_BOOTSTRAP_PASSWORD trong .env
-echo  Teacher: teacher@examini.local, teacher2@examini.local  / Test@1234
-echo  Student: student@examini.local, student2..3@examini.local / Test@1234
+echo  Demo teacher: gv.toan@examini.demo
+echo  Demo student: hs01@examini.demo
+echo  Mat khau demo: xem muc Du lieu demo trong README.md
+echo  Admin: thong tin AUTH_BOOTSTRAP trong .env
 echo ==========================================
 pause
 exit /b 0
@@ -54,17 +110,27 @@ exit /b 0
 :unlock
 set "OSSL=openssl"
 where openssl >nul 2>&1 || set "OSSL=%ProgramFiles%\Git\usr\bin\openssl.exe"
+if not exist "%OSSL%" (
+  where "%OSSL%" >nul 2>&1
+  if errorlevel 1 (
+    echo Khong tim thay OpenSSL. Cai Git for Windows hoac OpenSSL roi thu lai.
+    exit /b 1
+  )
+)
 if exist .env.key (
   "%OSSL%" enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -a -A -d -in .env.enc -out .env -pass file:.env.key
 ) else (
   echo Nhap mat khau giai ma khoa EXAMINI:
   "%OSSL%" enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -a -A -d -in .env.enc -out .env
 )
-if errorlevel 1 (del .env 2>nul & echo Sai mat khau hoac thieu openssl ^(cai Git for Windows^). & pause & exit /b 1)
+if errorlevel 1 (
+  del .env 2>nul
+  echo Sai mat khau hoac khong giai ma duoc .env.enc.
+  exit /b 1
+)
 echo Da giai ma .env
 exit /b 0
 
-:reg
-for /f %%c in ('curl -s -o nul -w "%%{http_code}" -X POST http://localhost:8080/auth/register -H "Content-Type: application/json" -d "{\"email\":\"%~1\",\"password\":\"Test@1234\",\"fullName\":\"%~2\",\"accountType\":\"PERSONAL\",\"persona\":\"%~3\"}"') do set code=%%c
-if "%code%"=="201" (echo   + %~1 [%~3] da tao) else if "%code%"=="409" (echo   = %~1 da ton tai) else (echo   ! %~1 loi HTTP %code%)
-exit /b 0
+:fail
+pause
+exit /b 1

@@ -18,6 +18,8 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [uploaded, setUploaded] = useState(0)
   const [identity, setIdentity] = useState<CameraIdentity | null>(null)
+  /** The student has a face profile (or passed the check in this attempt): verify automatically, no button. */
+  const [autoVerify, setAutoVerify] = useState(false)
   const video = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const reference = useRef<{ descriptor: Float32Array; yaw: number; pitch: number } | null>(null)
@@ -42,6 +44,27 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
       catch { await new Promise(r => setTimeout(r, 2000 * (attempt + 1))) } // same clientEventId: the server dedupes
     }
   }, [sessionId])
+
+  // Known face (profile on file, or this attempt already verified before a reload): verify on its own, and reopen
+  // the camera right away when the browser already allows it.
+  const startRef = useRef<() => Promise<void>>(async () => undefined)
+  const statusRef = useRef(status)
+  useEffect(() => { statusRef.current = status }, [status])
+  useEffect(() => {
+    if (!required || !sessionId) return
+    let cancelled = false
+    void (async () => {
+      let known = false
+      try { const state = await cameraApi.identityState(sessionId); known = state.profile || !!state.identity?.mayContinue } catch { return }
+      if (cancelled || !known) return
+      setAutoVerify(true)
+      try {
+        const permission = await navigator.permissions?.query({ name: 'camera' as PermissionName })
+        if (!cancelled && permission?.state === 'granted' && statusRef.current === 'idle') void startRef.current()
+      } catch { /* Firefox cannot query camera permission: the student presses "Bật camera" once */ }
+    })()
+    return () => { cancelled = true }
+  }, [required, sessionId])
 
   /** Stops analysis and recording (the recorder flushes its last chunk) and releases the camera. Refs only: safe at unmount. */
   const stopAll = useCallback(() => {
@@ -88,6 +111,8 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
     setStatus(reference.current ? 'active' : 'enroll')
     window.dispatchEvent(new CustomEvent('examini:camera-permission', { detail: { open: false } }))
   }, [])
+
+  useEffect(() => { startRef.current = start }, [start])
 
   const record = useCallback((media: MediaStream) => {
     const mimeType = recorderMime(t => MediaRecorder.isTypeSupported(t))
@@ -176,7 +201,7 @@ export function useCameraProctor(sessionId: string | undefined, required: boolea
   useEffect(() => { stopped.current = false; return () => { stopped.current = true; stopAll() } }, [stopAll])
 
   return {
-    status, error, warning, stream, uploaded, identity,
+    status, error, warning, stream, uploaded, identity, autoVerify,
     /** Questions stay hidden until the camera runs and the reference photo is taken. */
     blocking: required && status !== 'active',
     start, enroll, resume,
