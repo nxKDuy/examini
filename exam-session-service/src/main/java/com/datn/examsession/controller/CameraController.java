@@ -38,6 +38,12 @@ public class CameraController {
         return identity.verify(id, actor, input.descriptor(), image);
     }
 
+    /** Student, own attempt: profile on file and settled check, so the browser can verify without a manual photo. */
+    @GetMapping("/{id}/camera/identity")
+    public com.datn.examsession.dto.CameraDto.IdentityState identityState(@PathVariable UUID id, @RequestAttribute UUID actor) {
+        return identity.state(id, actor);
+    }
+
     @GetMapping(value = "/{id}/camera/profile-photo", produces = MediaType.IMAGE_JPEG_VALUE)
     public ResponseEntity<byte[]> profilePhoto(@PathVariable UUID id, @RequestAttribute UUID actor, @RequestAttribute String actorRole) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG).body(identity.profilePhoto(id, actor, actorRole));

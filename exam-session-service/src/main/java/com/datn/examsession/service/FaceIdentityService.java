@@ -1,6 +1,7 @@
 package com.datn.examsession.service;
 
 import com.datn.examsession.dto.CameraDto.Identity;
+import com.datn.examsession.dto.CameraDto.IdentityState;
 import com.datn.examsession.entity.*;
 import com.datn.examsession.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +83,13 @@ public class FaceIdentityService {
             camera.record(s, CameraEvent.Type.PROFILE_MISMATCH, Map.of("distance", d, "threshold", threshold), photo);
         }
         return dto(checks.saveAndFlush(check));
+    }
+
+    /** Student: own state before the entry photo (profile on file? already verified in this attempt?). */
+    @Transactional(readOnly = true)
+    public IdentityState state(UUID sessionId, UUID actor) {
+        var s = camera.owned(sessionId, actor, false);
+        return new IdentityState(profiles.existsById(s.getUserId()), checks.findById(sessionId).map(FaceIdentityService::dto).orElse(null));
     }
 
     /** Staff of an exam the student took: the profile photo to compare with this attempt. */

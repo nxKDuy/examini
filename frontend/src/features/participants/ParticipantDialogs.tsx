@@ -6,6 +6,7 @@ import { errorText } from '../../lib/errors'
 import { participantApi, type AddResponse, type StaffAttempt } from './participantApi'
 import { orgApi, type Member } from '../organizations/orgApi'
 import { useAuthStore } from '../../store/authStore'
+import { examApi } from '../exams/examApi'
 import { MAX_BATCH, chunk, orgMemberIds, grantQuantityError, invalidateReady, newRequestId, outcomeSummary, parseBatch, retryInput, OUTCOME_LABEL } from './participantModel'
 import { Badge } from '../../components/ui'
 import { t, useT } from '../../lib/i18n'
@@ -176,6 +177,71 @@ export function InvalidateDialog({ attempt, name, onClose, onDone }: { attempt: 
         <Field label={<>{t('Gõ lại số lượt')} <strong>{attempt.attemptNumber}</strong> {t('hoặc tên')} <strong>{name}</strong> {t('để xác nhận')}</>} htmlFor="pt-inv-typed">
           <input id="pt-inv-typed" className="input" value={typed} autoComplete="off" onChange={e => setTyped(e.target.value)} />
         </Field>
+      </div>
+    </Dialog>
+  )
+}
+
+/**
+ * "Cấp thêm lượt" for many at once: raise the Exam limit for everyone (current and future participants), or add
+ * grants to the Students ticked in the roster. Each per-Student grant has its own request id, so a retry never doubles.
+ */
+export function BulkAttemptsDialog({ examId, attemptLimit, selected, onClose, onDone }: {
+  examId: string; attemptLimit: number; selected: { userId: string; name: string }[]; onClose: () => void; onDone: (text: string) => void
+}) {
+  useT()
+  const qc = useQueryClient()
+  const [mode, setMode] = useState<'all' | 'selected'>(selected.length ? 'selected' : 'all')
+  const [quantity, setQuantity] = useState('1')
+  const [reason, setReason] = useState('')
+  const [requestIds] = useState(() => new Map<string, string>())
+  const [failed, setFailed] = useState<{ name: string; error: string }[]>([])
+  const qError = grantQuantityError(quantity)
+  const n = Number(quantity)
+  const run = useMutation({
+    mutationFn: async () => {
+      if (mode === 'all') { await examApi.raiseAttemptLimit(examId, attemptLimit + n, reason.trim()); return { ok: -1, failed: [] as { name: string; error: string }[] } }
+      let ok = 0
+      const errors: { name: string; error: string }[] = []
+      for (const p of selected) {
+        if (!requestIds.has(p.userId)) requestIds.set(p.userId, newRequestId())
+        try { await participantApi.grant(examId, p.userId, { quantity: n, reason: reason.trim(), requestId: requestIds.get(p.userId)! }); ok++ }
+        catch (e) { errors.push({ name: p.name, error: errorText(e) }) }
+      }
+      return { ok, failed: errors }
+    },
+    onSuccess: async r => {
+      await Promise.all([qc.invalidateQueries({ queryKey: ['participants'] }), qc.invalidateQueries({ queryKey: ['exam', examId] })])
+      if (r.failed.length) { setFailed(r.failed); return }
+      onDone(r.ok < 0 ? t('Mọi thí sinh có thêm {0} lượt: giới hạn chung giờ là {1} lượt.', { 0: n, 1: attemptLimit + n })
+        : t('Đã cấp thêm {0} lượt cho {1} thí sinh.', { 0: n, 1: r.ok }))
+    },
+  })
+  const ready = !qError && (mode === 'all' || (selected.length > 0 && reason.trim() !== ''))
+  return (
+    <Dialog title={t('Cấp thêm lượt làm bài')} onClose={onClose} busy={run.isPending}
+      footer={<>
+        <button type="button" className="btn btn-secondary" onClick={onClose} disabled={run.isPending}>{t('Hủy')}</button>
+        <button type="button" className="btn btn-primary" disabled={!ready || run.isPending} aria-busy={run.isPending} onClick={() => { setFailed([]); run.mutate() }}>
+          {run.isPending ? t('Đang cấp…') : mode === 'all' ? t('Thêm lượt cho tất cả') : t('Cấp cho {0} thí sinh', { 0: selected.length })}</button>
+      </>}>
+      <div className="stack">
+        {run.isError && <Notice tone="danger" live>{errorText(run.error)}</Notice>}
+        {failed.length > 0 && <Notice tone="warning" live title={t('{0} thí sinh chưa được cấp', { 0: failed.length })}>
+          {failed.slice(0, 5).map(f => `${f.name}: ${f.error}`).join('; ')}{failed.length > 5 ? '…' : ''} {t('Bấm cấp lại để thử tiếp; người đã cấp không bị cộng hai lần.')}</Notice>}
+        <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="field-label">{t('Cấp cho')}</legend>
+          <label className="check"><input type="radio" name="bulk-mode" checked={mode === 'all'} onChange={() => setMode('all')} />
+            <span>{t('Toàn bộ kỳ thi')}<br /><span className="xsmall muted">{t('Tăng giới hạn chung từ {0} lượt; áp dụng cho cả người tham gia sau này.', { 0: attemptLimit })}</span></span></label>
+          <label className="check"><input type="radio" name="bulk-mode" checked={mode === 'selected'} disabled={!selected.length} onChange={() => setMode('selected')} />
+            <span>{t('Thí sinh đã chọn ({0})', { 0: selected.length })}<br /><span className="xsmall muted">{selected.length
+              ? selected.slice(0, 6).map(p => p.name).join(', ') + (selected.length > 6 ? '…' : '')
+              : t('Tick chọn thí sinh trong danh sách để cấp riêng.')}</span></span></label>
+        </fieldset>
+        <Field label={t('Số lượt cấp thêm')} htmlFor="bulk-qty" required error={qError ?? undefined}>
+          <input id="bulk-qty" type="number" min={1} max={100} className="input" style={{ maxWidth: 140 }} value={quantity} onChange={e => setQuantity(e.target.value)} data-autofocus /></Field>
+        <Field label={t('Lý do')} htmlFor="bulk-reason" required={mode === 'selected'} hint={mode === 'selected' ? t('Học sinh thấy lý do này.') : t('Ghi vào nhật ký kỳ thi.')}>
+          <textarea id="bulk-reason" className="input" rows={2} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></Field>
       </div>
     </Dialog>
   )

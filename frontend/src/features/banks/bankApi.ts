@@ -1,5 +1,6 @@
 import api from '../../lib/api'
-import type { Question, QuestionOption, Page } from '../question-bank/questionApi'
+import type { Question, QuestionOption, Page, Presentation } from '../question-bank/questionApi'
+import type { PracticeCheck } from '../exams/examApi'
 
 /** Contract: question-bank-org-public.md (MAIN). Public/Org question bodies are candidate-safe: no answer key, no e-mail, author only by display name. */
 export type BankType = 'PERSONAL' | 'ORGANIZATION' | 'SYSTEM' | 'PUBLIC'
@@ -7,7 +8,7 @@ export interface Bank { id: string; type: BankType; ownerUserId?: string; organi
 export interface SafeQuestion {
   id: string; categoryName?: string; content: string; questionType: Question['questionType']; difficultyLevel: Question['difficultyLevel']
   options: Pick<QuestionOption, 'id' | 'content' | 'displayOrder'>[]; questionVersion: number; status?: string
-  sourceLabel?: string | null; sourceUrl?: string | null; eligible?: boolean
+  sourceLabel?: string | null; sourceUrl?: string | null; eligible?: boolean; presentation?: Presentation | null
 }
 export interface Paged<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
@@ -97,6 +98,9 @@ export const bankApi = {
   bookmark: (id: string) => api.put<void>(`/public-questions/${id}/bookmark`).then(() => undefined),
   unbookmark: (id: string) => api.delete<void>(`/public-questions/${id}/bookmark`).then(() => undefined),
   publicTaxonomy: (kind: 'SUBJECT' | 'CATEGORY', text = '', subjectId?: string) => api.get<Paged<Taxonomy>>('/public-questions/taxonomy', { params: { kind, ...(text ? { text } : {}), ...(subjectId ? { subjectId } : {}), size: 100 } }).then(r => r.data),
+  /** Practice on the public page (guests too): the server checks one answer and only then reveals the key. */
+  publicCheck: (id: string, itemId: string, answer: string) =>
+    api.post<Omit<PracticeCheck, 'questionId'> & { itemId: string }>(`/public-questions/${id}/check`, { itemId, answer }).then(r => ({ ...r.data, questionId: r.data.itemId }) as PracticeCheck),
   publicView: (id: string) => api.post<PublicViewResponse>(`/public-questions/${id}/view`).then(r => r.data),
   publicRate: (id: string, rating: number) => api.put(`/public-questions/${id}/rating`, { rating }).then(r => r.data),
   publicUnpublish: (id: string) => api.delete<void>(`/public-questions/${id}`).then(() => undefined),

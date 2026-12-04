@@ -184,7 +184,7 @@ public final class SheetImport {
 
     private static String cell(List<String> row, Integer c) { return c == null || c >= row.size() || row.get(c) == null ? "" : row.get(c).strip(); }
 
-    private static List<List<String>> xlsxRows(byte[] bytes) {
+    static List<List<String>> xlsxRows(byte[] bytes) {
         try (var wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             Sheet sheet = null;
             for (var s : wb) { if (key(s.getSheetName()).startsWith("cau hoi") || key(s.getSheetName()).startsWith("question")) { sheet = s; break; } }
@@ -202,7 +202,7 @@ public final class SheetImport {
         } catch (Exception e) { throw new DocumentExtractor.ExtractionException("Không đọc được file Excel (.xlsx)"); }
     }
 
-    private static List<List<String>> csvRows(byte[] bytes) {
+    static List<List<String>> csvRows(byte[] bytes) {
         String text = new String(bytes, StandardCharsets.UTF_8);
         if (text.startsWith("﻿")) text = text.substring(1);
         char sep = text.lines().findFirst().map(l -> l.chars().filter(ch -> ch == ';').count() > l.chars().filter(ch -> ch == ',').count() ? ';' : ',').orElse(',');

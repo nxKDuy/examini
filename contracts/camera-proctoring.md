@@ -64,6 +64,9 @@ Only for attempts whose policy has `requireCamera`. The browser sends the enroll
   - Otherwise `MISMATCH`, `attempts` + 1 and a server-recorded `PROFILE_MISMATCH` event with the photo.
     `mayContinue` turns true after 3 mismatches: the attempt continues and is flagged, never blocked or failed.
   - A settled `ENROLLED`/`MATCH` is returned as is (no re-enrollment within the attempt).
+- `GET /sessions/{id}/camera/identity` (owner, camera attempt) → `{ profile: boolean, identity: Identity | null }`. When a
+  profile exists or this attempt is already verified (reload / re-entry), the browser reopens the camera if permission is
+  already granted and verifies automatically, without the manual photo button; a `MISMATCH` stops the automatic check.
 - `GET /sessions/{id}/camera/profile-photo` (exam staff) — the student's profile photo.
 - `DELETE /sessions/{id}/camera/profile` (exam OWNER/MANAGER) — forget the profile; the next camera exam re-creates it.
 - `SessionCamera` gains `identity` and `profile` (photo available); `SessionSummary` gains `identity` (outcome).

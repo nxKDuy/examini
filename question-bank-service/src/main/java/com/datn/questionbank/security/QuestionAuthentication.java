@@ -57,8 +57,10 @@ public class QuestionAuthentication extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
     private boolean isPublicRead(HttpServletRequest request) {
-        if (!"GET".equals(request.getMethod())) return false;
         String path = path(request);
+        // Answer checks on the public page are open to guests (PublicPracticeService); nothing else that writes is.
+        if ("POST".equals(request.getMethod())) return path.matches("/public-questions/[A-Za-z0-9-]+/check");
+        if (!"GET".equals(request.getMethod())) return false;
         return "/public-questions".equals(path) || "/public-questions/taxonomy".equals(path)
                 || (path.startsWith("/public-questions/") && path.length() > "/public-questions/".length());
     }

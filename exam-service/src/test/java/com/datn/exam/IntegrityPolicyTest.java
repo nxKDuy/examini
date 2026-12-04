@@ -61,10 +61,24 @@ class IntegrityPolicyTest {
         assertTrue(audits.findByExamIdOrderByTimestampAsc(exam).stream().anyMatch(a->"EXAM_INTEGRITY_LOCKED".equals(a.getAction())&&a.getMetadata().contains("activeSessionsSubmitted=2")));
         assertTrue(audits.findByExamIdOrderByTimestampAsc(exam).stream().anyMatch(a->"EXAM_INTEGRITY_UNLOCKED".equals(a.getAction())));
     }
-    @Test void publishedPolicyFrozenAndExistingDefaultDisabled()throws Exception {
+    @Test void policyEditableAfterPublishUntilClosedAndAttemptLimitOnlyRaised()throws Exception {
         assertEquals(IntegrityPolicy.disabled(),exams.findById(exam).orElseThrow().getIntegrityPolicy());
-        // A pre-existing publication is sufficient to verify its immutable policy gate.
-        var e=exams.findById(exam).orElseThrow();e.setStatus(Exam.Status.PUBLISHED);exams.saveAndFlush(e);
+        var e=exams.findById(exam).orElseThrow();e.setStatus(Exam.Status.PUBLISHED);e.setAttemptLimit(1);exams.saveAndFlush(e);
+        var on=new IntegrityPolicy(true,false,true,false,false,false,IntegrityPolicy.WarningPolicy.WARN_ONLY,5);
+        // Published: monitoring can still be added or removed (new attempts take the new policy).
+        mvc.perform(put("/exams/"+exam+"/integrity/policy").header("Authorization",token(manager,"TEACHER")).contentType("application/json").content(json.writeValueAsString(on)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.monitorTabSwitch").value(true)).andExpect(jsonPath("$.requireFullscreen").value(true));
+        mvc.perform(put("/exams/"+exam+"/integrity/policy").header("Authorization",token(proctor,"TEACHER")).contentType("application/json").content(json.writeValueAsString(on))).andExpect(status().isForbidden());
+        // Attempts for everyone: raised only, never lowered after Publish.
+        mvc.perform(put("/exams/"+exam+"/attempt-limit").header("Authorization",token(owner,"TEACHER")).contentType("application/json").content("{\"attemptLimit\":3,\"reason\":\"Mạng lỗi\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.attemptLimit").value(3));
+        mvc.perform(put("/exams/"+exam+"/attempt-limit").header("Authorization",token(owner,"TEACHER")).contentType("application/json").content("{\"attemptLimit\":2}")).andExpect(status().isConflict());
+        mvc.perform(put("/exams/"+exam+"/attempt-limit").header("Authorization",token(proctor,"TEACHER")).contentType("application/json").content("{\"attemptLimit\":5}")).andExpect(status().isForbidden());
+        assertEquals(3,exams.findById(exam).orElseThrow().getAttemptLimit());
+        assertTrue(audits.findByExamIdOrderByTimestampAsc(exam).stream().anyMatch(a->"ATTEMPT_LIMIT_RAISED".equals(a.getAction())&&a.getMetadata().contains("from=1 to=3")));
+        // Closed: frozen.
+        e=exams.findById(exam).orElseThrow();e.setStatus(Exam.Status.CLOSED);exams.saveAndFlush(e);
         mvc.perform(put("/exams/"+exam+"/integrity/policy").header("Authorization",token(manager,"TEACHER")).contentType("application/json").content(json.writeValueAsString(IntegrityPolicy.disabled()))).andExpect(status().isConflict());
+        mvc.perform(put("/exams/"+exam+"/attempt-limit").header("Authorization",token(owner,"TEACHER")).contentType("application/json").content("{\"attemptLimit\":4}")).andExpect(status().isConflict());
     }
 }

@@ -44,6 +44,10 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
     private static final java.util.regex.Pattern PUBLIC_READ_PATH = java.util.regex.Pattern.compile(
             "/public-questions(?:/taxonomy|/[A-Za-z0-9-]+)?(?:/)?"
     );
+    /** Practice on the public page: anyone may check an answer; the key stays on the server. */
+    private static final java.util.regex.Pattern PUBLIC_CHECK_PATH = java.util.regex.Pattern.compile(
+            "/public-questions/[A-Za-z0-9-]+/check"
+    );
     private static final Set<String> ROLES = Set.of("STUDENT", "TEACHER", "ADMIN");
     private static final Set<String> PERSONAS = Set.of("STUDENT", "TEACHER");
     private static final Set<String> PRIVILEGES = Set.of("NONE", "ADMIN");
@@ -121,8 +125,9 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
     }
 
     private boolean isPublicReadRequest(ServerWebExchange exchange) {
-        return HttpMethod.GET.equals(exchange.getRequest().getMethod())
-                && PUBLIC_READ_PATH.matcher(exchange.getRequest().getURI().getPath()).matches();
+        String path = exchange.getRequest().getURI().getPath();
+        return HttpMethod.GET.equals(exchange.getRequest().getMethod()) && PUBLIC_READ_PATH.matcher(path).matches()
+                || HttpMethod.POST.equals(exchange.getRequest().getMethod()) && PUBLIC_CHECK_PATH.matcher(path).matches();
     }
 
     private TrustedIdentity trustedIdentity(Claims claims) {

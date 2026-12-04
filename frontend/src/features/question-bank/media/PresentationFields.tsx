@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BookOpen, Headphones, Image as ImageIcon, Paperclip, Trash2, X } from 'lucide-react'
 import { questionBankApi, type MediaRef, type Presentation, type QuestionType } from '../questionApi'
@@ -69,6 +69,7 @@ const newKey = () => (typeof globalThis.crypto?.randomUUID === 'function' ? cryp
  */
 export default function PresentationFields({ value, onChange, type }: { value: Presentation; onChange: (p: Presentation) => void; type: QuestionType }) {
   useT()
+  const uid = useId()
   const media = value.media ?? []
   const passage = value.passage ?? null
   const [pickPassage, setPickPassage] = useState(false)
@@ -97,11 +98,11 @@ export default function PresentationFields({ value, onChange, type }: { value: P
           <div className="spread"><strong className="small">{t('Bài đọc dùng chung')}</strong>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ passage: null })}><Trash2 size={14} aria-hidden /> {t('Bỏ bài đọc')}</button></div>
           <p className="field-hint">{t('Các câu dùng cùng bài đọc luôn được xếp liền nhau (cả khi trộn câu) và bài đọc hiện kèm từng câu. Sửa bài đọc ở đây chỉ áp dụng cho câu này.')}</p>
-          <Field label={t('Tiêu đề bài đọc')} htmlFor="q-passage-title">
-            <input id="q-passage-title" className="input" maxLength={200} value={passage.title ?? ''} onChange={e => set({ passage: { ...passage, title: e.target.value } })} />
+          <Field label={t('Tiêu đề bài đọc')} htmlFor={`${uid}-passage-title`}>
+            <input id={`${uid}-passage-title`} className="input" maxLength={200} value={passage.title ?? ''} onChange={e => set({ passage: { ...passage, title: e.target.value } })} />
           </Field>
-          <Field label={t('Nội dung bài đọc')} htmlFor="q-passage" hint={t('{0}/20000 ký tự', { 0: passage.content.length })}>
-            <textarea id="q-passage" className="input" rows={6} maxLength={20000} value={passage.content} onChange={e => set({ passage: { ...passage, content: e.target.value } })} />
+          <Field label={t('Nội dung bài đọc')} htmlFor={`${uid}-passage`} hint={t('{0}/20000 ký tự', { 0: passage.content.length })}>
+            <textarea id={`${uid}-passage`} className="input" rows={6} maxLength={20000} value={passage.content} onChange={e => set({ passage: { ...passage, content: e.target.value } })} />
           </Field>
           <MediaChips media={passage.media ?? []} onRemove={id => set({ passage: { ...passage, media: (passage.media ?? []).filter(m => m.id !== id) } })} />
           {(passage.media ?? []).length < 5 && <div><MediaUpload label={t('Thêm ảnh / âm thanh cho bài đọc')} onUploaded={m => set({ passage: { ...passage, media: [...(passage.media ?? []), m] } })} /></div>}
@@ -112,8 +113,8 @@ export default function PresentationFields({ value, onChange, type }: { value: P
           {passages.isLoading ? <span className="small muted">{t('Đang tải…')}</span>
             : passages.isError ? <span className="field-error">{errorText(passages.error)}</span>
             : !passages.data?.length ? <span className="small muted">{t('Bạn chưa có bài đọc nào.')}</span>
-            : <Field label={t('Chọn bài đọc')} htmlFor="q-passage-pick">
-                <Select id="q-passage-pick" className="input" value="" onChange={e => {
+            : <Field label={t('Chọn bài đọc')} htmlFor={`${uid}-passage-pick`}>
+                <Select id={`${uid}-passage-pick`} className="input" value="" onChange={e => {
                   const p = passages.data?.find(x => x.key === e.target.value)
                   if (p) { set({ passage: { ...p, media: p.media ?? [] } }); setPickPassage(false) }
                 }}>
@@ -125,15 +126,15 @@ export default function PresentationFields({ value, onChange, type }: { value: P
       )}
 
       <div className="grid-2">
-        {hasAudio && <Field label={t('Số lần được nghe')} htmlFor="q-plays" hint={t('Để trống: nghe không giới hạn. Tối đa 10.')}>
-          <input id="q-plays" className="input" type="number" min={1} max={10} value={value.maxPlays ?? ''} onChange={e => set({ maxPlays: num(e.target.value) })} />
+        {hasAudio && <Field label={t('Số lần được nghe')} htmlFor={`${uid}-plays`} hint={t('Để trống: nghe không giới hạn. Tối đa 10.')}>
+          <input id={`${uid}-plays`} className="input" type="number" min={1} max={10} value={value.maxPlays ?? ''} onChange={e => set({ maxPlays: num(e.target.value) })} />
         </Field>}
         {type === 'ESSAY' && <>
-          <Field label={t('Số từ tối thiểu')} htmlFor="q-minw"><input id="q-minw" className="input" type="number" min={0} max={5000} value={value.minWords ?? ''} onChange={e => set({ minWords: num(e.target.value) })} /></Field>
-          <Field label={t('Số từ tối đa')} htmlFor="q-maxw"><input id="q-maxw" className="input" type="number" min={0} max={5000} value={value.maxWords ?? ''} onChange={e => set({ maxWords: num(e.target.value) })} /></Field>
+          <Field label={t('Số từ tối thiểu')} htmlFor={`${uid}-minw`}><input id={`${uid}-minw`} className="input" type="number" min={0} max={5000} value={value.minWords ?? ''} onChange={e => set({ minWords: num(e.target.value) })} /></Field>
+          <Field label={t('Số từ tối đa')} htmlFor={`${uid}-maxw`}><input id={`${uid}-maxw`} className="input" type="number" min={0} max={5000} value={value.maxWords ?? ''} onChange={e => set({ maxWords: num(e.target.value) })} /></Field>
         </>}
-        {type === 'SPEAKING' && <Field label={t('Thời lượng ghi âm tối đa (giây)')} htmlFor="q-rec" hint={t('Từ 10 đến 600 giây. Mặc định 120.')}>
-          <input id="q-rec" className="input" type="number" min={10} max={600} value={value.maxRecordSeconds ?? 120} onChange={e => set({ maxRecordSeconds: num(e.target.value) })} />
+        {type === 'SPEAKING' && <Field label={t('Thời lượng ghi âm tối đa (giây)')} htmlFor={`${uid}-rec`} hint={t('Từ 10 đến 600 giây. Mặc định 120.')}>
+          <input id={`${uid}-rec`} className="input" type="number" min={10} max={600} value={value.maxRecordSeconds ?? 120} onChange={e => set({ maxRecordSeconds: num(e.target.value) })} />
         </Field>}
       </div>
     </fieldset>

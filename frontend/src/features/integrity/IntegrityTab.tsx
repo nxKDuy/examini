@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCw, X } from 'lucide-react'
+import { RefreshCw, Settings2, X } from 'lucide-react'
+import EditIntegrityDialog from './EditIntegrityDialog'
 import { integrityApi, type IntegrityPolicy, type SignalEvent, type SignalType } from './integrityApi'
 import { AUDIT_LABEL, BUDGET_SIGNALS, SIGNAL_LABEL, integrityEnded, metadataText, policySummary } from './integrityModel'
 import { GrantDialog } from '../participants/ParticipantDialogs'
@@ -18,8 +19,10 @@ import { PersonCell } from '../participants/PersonCell'
 const TYPES = Object.keys(SIGNAL_LABEL) as SignalType[]
 
 /** Staff review of browser signals for one Exam (OWNER/MANAGER/PROCTOR). Evidence only; wording stays neutral. */
-export default function IntegrityTab({ examId, policy, manage, live }: { examId: string; policy?: IntegrityPolicy | null; manage: boolean; live: boolean }) {
+export default function IntegrityTab({ examId, policy, manage, live, editable }: { examId: string; policy?: IntegrityPolicy | null; manage: boolean; live: boolean; editable?: boolean }) {
   useT()
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState('')
   const [type, setType] = useState<SignalType | ''>('')
   const [student, setStudent] = useState('')
   const [page, setPage] = useState(0)
@@ -39,9 +42,13 @@ export default function IntegrityTab({ examId, policy, manage, live }: { examId:
 
   return (
     <div className="stack-lg">
-      <Section title={tt('Giám sát trình duyệt')} description={tt('Cấu hình đã cố định: {0}.', { 0: policySummary(policy) })}>
+      {saved && <Notice tone="success" live>{saved}</Notice>}
+      <Section title={tt('Giám sát trình duyệt')} description={tt('Cấu hình hiện tại: {0}.', { 0: policySummary(policy) })}
+        actions={editable ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Settings2 size={14} aria-hidden /> {tt('Sửa giám sát')}</button> : undefined}>
+        {editable && <p className="small muted">{tt('Có thể bật/tắt giám sát đến khi kỳ thi đóng. Lượt đang làm giữ cấu hình lúc bắt đầu; lượt mới dùng cấu hình mới.')}</p>}
         <p className="small muted">{tt('Tín hiệu do trình duyệt của thí sinh báo về, là dữ liệu ghi nhận và không phải kết luận gian lận. Chỉ giáo viên có vai trò trong kỳ thi xem được.')}</p>
       </Section>
+      {editing && <EditIntegrityDialog examId={examId} policy={policy} onClose={() => setEditing(false)} onDone={text => { setEditing(false); setSaved(text) }} />}
       {policy?.requireCamera && <CameraReview examId={examId} live={live} />}
       <Section title={tt('Tín hiệu đã ghi nhận')} bodyClassName=""
         description={events.data ? tt('{0} tín hiệu · theo thời điểm máy chủ nhận', { 0: events.data.totalElements }) : undefined}

@@ -143,7 +143,7 @@ export const RATIO_PRESETS: { key: string; ratio: Record<Level, number> }[] = [
 ]
 
 /** Saved matrices live in this browser per teacher (a convenience, not shared data). */
-export interface SavedMatrix { name: string; savedAt: string; matrix: Matrix; subjectId?: string }
+export interface SavedMatrix { name: string; savedAt: string; matrix: Matrix; subjectId?: string; subjectName?: string }
 const storeKey = (userId: string) => `exam-matrix-templates:${userId}`
 
 export function loadTemplates(userId: string): SavedMatrix[] {
@@ -164,4 +164,108 @@ export function deleteTemplate(userId: string, name: string): SavedMatrix[] {
   const list = loadTemplates(userId).filter(x => x.name !== name)
   try { localStorage.setItem(storeKey(userId), JSON.stringify(list)) } catch { /* ignore */ }
   return list
+}
+
+/** Topic names compared without accents, case or punctuation ("Mũ – Logarit" = "mu logarit"). */
+export const foldName = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** One row of a matrix read from a file (contracts: MatrixImport.Result). */
+export interface ImportedTopic { name: string; easy: number; medium: number; hard: number }
+
+/**
+ * Matches file topics to the subject's topics by name: same name first, then a unique "contains" match
+ * ("Chủ đề 1: Hàm số" ↔ "Hàm số"). Unmatched rows are returned so the teacher can create those topics.
+ */
+export function matchImported(rows: ImportedTopic[], categories: { id: string; name: string }[]) {
+  const folded = categories.map(c => ({ ...c, key: foldName(c.name) }))
+  const matched: { topic: MatrixTopic; row: ImportedTopic }[] = [], unmatched: ImportedTopic[] = []
+  for (const row of rows) {
+    const k = foldName(row.name)
+    let hit = folded.find(c => c.key === k)
+    if (!hit && k) {
+      const near = folded.filter(c => c.key && (k.includes(c.key) || c.key.includes(k)))
+      if (near.length === 1) hit = near[0]
+    }
+    if (hit) matched.push({ topic: { categoryId: hit.id, name: hit.name }, row })
+    else unmatched.push(row)
+  }
+  return { matched, unmatched }
+}
+
+/** The matrix with the matched rows as its topics and cells (rows on the same topic are added up). */
+export function applyImported(m: Matrix, matched: { topic: MatrixTopic; row: ImportedTopic }[], points: Partial<Record<Level, number>> = {}): Matrix {
+  const topics: MatrixTopic[] = [], counts: Matrix['counts'] = {}
+  for (const { topic, row } of matched) {
+    if (!counts[topic.categoryId]) { topics.push(topic); counts[topic.categoryId] = { EASY: 0, MEDIUM: 0, HARD: 0 } }
+    const c = counts[topic.categoryId]
+    c.EASY = Math.min(200, (c.EASY ?? 0) + row.easy); c.MEDIUM = Math.min(200, (c.MEDIUM ?? 0) + row.medium); c.HARD = Math.min(200, (c.HARD ?? 0) + row.hard)
+  }
+  const p = { ...m.points }
+  for (const l of LEVELS) { const v = points[l]; if (v && v > 0) p[l] = v }
+  return { ...m, topics: topics.slice(0, 50), counts, points: p }
+}
+
+/** Template the import reads without AI: one row per topic, one column per level, then points per question. */
+export function matrixCsv(names: string[], m?: Matrix): string {
+  const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+  const rows = [['Chủ đề', 'Dễ (Nhận biết)', 'Trung bình (Thông hiểu)', 'Khó (Vận dụng)']]
+  for (const name of names.length ? names : ['Chủ đề 1', 'Chủ đề 2']) {
+    const id = m?.topics.find(t => t.name === name)?.categoryId
+    rows.push([name, ...LEVELS.map(l => String(id && m ? cell(m, id, l) : 0))])
+  }
+  rows.push(['Điểm mỗi câu', ...LEVELS.map(l => String(m?.points[l] ?? 0.25))])
+  return '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n'
+}
+
+/**
+ * Points per question per level (2 decimals) so the whole exam totals `target` exactly when possible: everyone gets
+ * the even share rounded down and the remainder goes to the harder levels. When no exact split exists, the closest
+ * even share is used and the caller shows the small difference.
+ */
+export function pointsForTotal(m: Matrix, target = 10): { points: Record<Level, number>; total: number; exact: boolean } {
+  const n = totals(m).perLevel, all = n.EASY + n.MEDIUM + n.HARD
+  if (!all) return { points: m.points, total: 0, exact: false }
+  const cents = Math.round(target * 100), base = Math.floor(cents / all), rest = cents - base * all
+  const make = (e: number, md: number, h: number) => ({ EASY: (base + e) / 100, MEDIUM: (base + md) / 100, HARD: (base + h) / 100 })
+  // Extra cents per question for EASY ≤ MEDIUM ≤ HARD that add up to the remainder exactly.
+  let best: Record<Level, number> | null = null
+  for (let h = 0; h <= rest && !best; h++) for (let md = 0; md <= h && !best; md++) for (let e = 0; e <= md && !best; e++) {
+    if (e * n.EASY + md * n.MEDIUM + h * n.HARD === rest && (n.HARD || !h) && (n.MEDIUM || !md) && (n.EASY || !e)) best = make(e, md, h)
+  }
+  if (best) return { points: best, total: target, exact: true }
+  const each = Math.round(cents / all) / 100
+  const points = { EASY: each, MEDIUM: each, HARD: each }
+  return { points, total: round(each * all), exact: false }
+}
+
+/**
+ * Topic ids replaced (old id → new id). Topics that end up on the same id are merged: one row, cells added up.
+ * Used when a typed topic turns out to be an existing category, and when new topics are created on generate.
+ */
+export function remapTopics(m: Matrix, ids: Map<string, string>): Matrix {
+  const topics: MatrixTopic[] = [], counts: Matrix['counts'] = {}
+  for (const tp of m.topics) {
+    const id = ids.get(tp.categoryId) ?? tp.categoryId
+    const from = m.counts[tp.categoryId] ?? {}
+    if (!topics.some(x => x.categoryId === id)) topics.push({ categoryId: id, name: tp.name })
+    const c = (counts[id] ??= {})
+    for (const l of LEVELS) if (from[l]) c[l] = Math.min(200, (c[l] ?? 0) + (from[l] ?? 0))
+  }
+  return { ...m, topics, counts }
+}
+
+/**
+ * Topics typed freely: a name that matches a category of the subject (without accents/case) uses that category,
+ * anything else is a new topic with a temporary id, created in the subject only when the exam is generated.
+ */
+export function linkTopics(m: Matrix, categories: { id: string; name: string }[], newId: () => string): Matrix {
+  const ids = new Map<string, string>()
+  for (const tp of m.topics) {
+    const key = foldName(tp.name)
+    const hit = key ? categories.find(c => foldName(c.name) === key) : undefined
+    const id = hit ? hit.id : categories.some(c => c.id === tp.categoryId) ? newId() : tp.categoryId
+    if (id !== tp.categoryId) ids.set(tp.categoryId, id)
+  }
+  return ids.size ? remapTopics(m, ids) : m
 }

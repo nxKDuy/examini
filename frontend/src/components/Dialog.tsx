@@ -6,7 +6,7 @@ import { useT } from '../lib/i18n'
 
 /** Modal dialog: focus moves in, Tab is trapped, Escape closes, focus returns on close. */
 export function Dialog({ title, description, children, footer, onClose, size, busy }: {
-  title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; onClose: () => void; size?: 'lg'; busy?: boolean
+  title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; onClose: () => void; size?: 'lg' | 'xl'; busy?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId(), descId = useId()
@@ -14,7 +14,7 @@ export function Dialog({ title, description, children, footer, onClose, size, bu
   useModalFocus(ref, { trap: true, escape: true, onEscape: () => { if (!busy) onClose() } })
   return createPortal(
     <div className="dialog-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div ref={ref} className={`dialog ${size === 'lg' ? 'dialog-lg' : ''}`} role="dialog" aria-modal="true"
+      <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''}`} role="dialog" aria-modal="true"
         aria-labelledby={titleId} aria-describedby={description ? descId : undefined}>
         <div className="dialog-header">
           <div style={{ minWidth: 0 }}>

@@ -69,7 +69,7 @@ export default function InvitationsTab({ org }: { org: Organization }) {
           })}
         {list.data && <Pagination label={t('Phân trang lời mời')} page={page} totalPages={list.data.totalPages} onChange={setPage} />}
       </section>
-      {inviting && <InviteDialog org={org} onClose={() => setInviting(false)} onDone={created => { setInviting(false); setFlash({ tone: 'success', text: created ? t('Đã gửi lời mời. Lời mời hết hạn sau 7 ngày.') : t('Người này đã có lời mời đang chờ với cùng vai trò; không gửi thêm.') }) }} />}
+      {inviting && <InviteDialog org={org} onClose={() => setInviting(false)} onDone={summary => { setInviting(false); setFlash({ tone: 'success', text: `${summary} ${t('Lời mời hết hạn sau 7 ngày.')}` }) }} />}
       {revoking && <ConfirmDialog title={t('Thu hồi lời mời?')} confirmLabel={t('Thu hồi')} tone="danger" busy={revoke.isPending} onConfirm={() => revoke.mutate(revoking)} onCancel={() => setRevoking(null)}
         description={t('Lời mời cho {0} sẽ không còn dùng được. Bạn có thể mời lại sau.', { 0: recipientName(revoking).text })} />}
     </div>

@@ -6,6 +6,8 @@ import './organizations.css'
 import InvitationBlock from './MyInvitations'
 import { orgApi } from './orgApi'
 import { ROLE_LABEL, isArchived } from './orgModel'
+import { inviteMany, inviteSummary, recipientError, splitRecipients, tagStates } from './orgInvite'
+import TagInput, { type TagState } from '../../components/TagInput'
 import { Dialog } from '../../components/Dialog'
 import { Badge, EmptyState, ErrorState, Field, LoadingState, Notice, PageHeader, Pagination } from '../../components/ui'
 import { errorText } from '../../lib/errors'
@@ -74,22 +76,43 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [emails, setEmails] = useState<string[]>([])
+  const [states, setStates] = useState<Record<string, TagState>>({})
+  const [created, setCreated] = useState<{ id: string; summary: string } | null>(null)
+  // Members can be invited while creating; the organization is created first, then each person is invited.
   const create = useMutation({
-    mutationFn: () => orgApi.create({ name: name.trim(), ...(description.trim() ? { description: description.trim() } : {}) }),
-    onSuccess: async o => { await qc.invalidateQueries({ queryKey: ['organizations'] }); navigate(`/organizations/${o.id}`) },
+    mutationFn: async () => {
+      const o = await orgApi.create({ name: name.trim(), ...(description.trim() ? { description: description.trim() } : {}) })
+      const outcomes = emails.length ? await inviteMany(o.id, emails, 'MEMBER', (r, x) => setStates(s => ({ ...s, ...tagStates(new Map([[r, x]])) }))) : new Map()
+      return { o, outcomes }
+    },
+    onSuccess: async ({ o, outcomes }) => {
+      await qc.invalidateQueries({ queryKey: ['organizations'] })
+      const failed = [...outcomes].filter(([, x]) => x.kind === 'error').map(([r]) => r)
+      if (failed.length) { setEmails(failed); setCreated({ id: o.id, summary: inviteSummary(outcomes) }); return }
+      navigate(`/organizations/${o.id}`)
+    },
   })
-  const invalid = name.trim() === '' || name.trim().length > 120 || description.length > 1000
-  function submit(e: FormEvent) { e.preventDefault(); if (!invalid && !create.isPending) create.mutate() }
+  const badEmails = emails.filter(v => recipientError(v))
+  const invalid = name.trim() === '' || name.trim().length > 120 || description.length > 1000 || badEmails.length > 0
+  function submit(e: FormEvent) { e.preventDefault(); if (!invalid && !create.isPending && !created) create.mutate() }
   return (
     <Dialog title={tt('Tạo tổ chức')} description={tt('Bạn sẽ là Chủ sở hữu của tổ chức này.')} onClose={onClose} busy={create.isPending}
-      footer={<>
+      footer={created ? <button type="button" className="btn btn-primary" onClick={() => navigate(`/organizations/${created.id}`)}>{tt('Đến tổ chức')}</button> : <>
         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={create.isPending}>{tt('Hủy')}</button>
-        <button type="submit" form="org-create" className="btn btn-primary" disabled={invalid || create.isPending}>{create.isPending ? tt('Đang tạo…') : tt('Tạo tổ chức')}</button>
+        <button type="submit" form="org-create" className="btn btn-primary" disabled={invalid || create.isPending}>
+          {create.isPending ? tt('Đang tạo…') : emails.length ? tt('Tạo và mời {0} người', { 0: emails.length }) : tt('Tạo tổ chức')}</button>
       </>}>
       <form id="org-create" onSubmit={submit} className="stack">
         {create.isError && <Notice tone="danger" live>{errorText(create.error)}</Notice>}
-        <Field label={tt('Tên tổ chức')} htmlFor="org-name" required hint={tt('Tối đa 120 ký tự.')}><input id="org-name" className="input" value={name} maxLength={120} onChange={e => setName(e.target.value)} data-autofocus /></Field>
-        <Field label={tt('Mô tả (tùy chọn)')} htmlFor="org-desc" hint={tt('Tối đa 1000 ký tự.')}><textarea id="org-desc" className="input" rows={3} value={description} maxLength={1000} onChange={e => setDescription(e.target.value)} /></Field>
+        {created && <Notice tone="warning" live title={tt('Đã tạo tổ chức')}>{created.summary} {tt('Các email còn trong ô chưa mời được; có thể mời lại trong tổ chức.')}</Notice>}
+        <Field label={tt('Tên tổ chức')} htmlFor="org-name" required hint={tt('Tối đa 120 ký tự.')}><input id="org-name" className="input" value={name} maxLength={120} disabled={!!created} onChange={e => setName(e.target.value)} data-autofocus /></Field>
+        <Field label={tt('Mô tả (tùy chọn)')} htmlFor="org-desc" hint={tt('Tối đa 1000 ký tự.')}><textarea id="org-desc" className="input" rows={3} value={description} maxLength={1000} disabled={!!created} onChange={e => setDescription(e.target.value)} /></Field>
+        <Field label={tt('Mời thành viên (tùy chọn)')} htmlFor="org-invite" hint={tt('Gõ email rồi Enter, Tab hoặc dấu phẩy; dán cả danh sách cũng được. Người được mời cần có tài khoản EXAMINI.')}
+          error={badEmails.length ? tt('{0} mục chưa hợp lệ (tô đỏ). Bấm × để bỏ.', { 0: badEmails.length }) : undefined}>
+          <TagInput id="org-invite" values={emails} onChange={setEmails} split={splitRecipients} validate={recipientError} states={states}
+            placeholder={tt('vd: an@truong.edu.vn, binh@gmail.com')} disabled={create.isPending || !!created} />
+        </Field>
       </form>
     </Dialog>
   )
