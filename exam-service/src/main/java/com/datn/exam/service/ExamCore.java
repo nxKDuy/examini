@@ -86,14 +86,36 @@ public class ExamCore {
            p.maxConcurrentSessions()<1 || p.maxConcurrentSessions()>platformLimit || p.maxConcurrentSessions()>p.maxParticipants())
             throw error(400,"Invalid policy/capacity; platform limit "+platformLimit);
     }
+    /** Settings that may still change after Publish: only while the Exam has not been closed. */
+    public void notEnded(Exam e) { if(e.getStatus()==Exam.Status.CLOSED||e.getStatus()==Exam.Status.COMPLETED) throw error(409,"Exam is closed"); }
+    /**
+     * Monitoring can be switched on/off after Publish too: every attempt keeps the policy it started with,
+     * so the change applies to attempts started afterwards only.
+     */
     public void integrityPolicy(UUID id, UUID actor, com.datn.exam.dto.IntegrityPolicy policy) {
-        Exam e=load(id);require(e,actor,true);draft(e);
+        Exam e=load(id);require(e,actor,true);notEnded(e);
         if(policy==null || policy.warningPolicy()==null || policy.warningEventLimit()==null ||
            policy.warningEventLimit()<com.datn.exam.dto.IntegrityPolicy.MIN_WARNING_EVENT_LIMIT ||
            policy.warningEventLimit()>com.datn.exam.dto.IntegrityPolicy.MAX_WARNING_EVENT_LIMIT)
             throw error(400,"warningEventLimit must be 1..100");
         e.setIntegrityPolicy(policy);
-        audit(e,actor,"INTEGRITY_POLICY_UPDATED",policy.toString());
+        audit(e,actor,"INTEGRITY_POLICY_UPDATED",(e.getStatus()==Exam.Status.DRAFT?"":"status="+e.getStatus()+" ")+policy.toString());
+    }
+    /**
+     * More attempts for everyone after Publish ("thêm lượt cho toàn bộ"): the Exam limit is only ever raised, so no
+     * Student loses an attempt they were promised; per-Student grants stay on top of it.
+     */
+    public int raiseAttemptLimit(UUID id, UUID actor, Integer attemptLimit, String reason) {
+        Exam e=load(id);require(e,actor,true);notEnded(e);
+        if(attemptLimit==null||attemptLimit<1||attemptLimit>100)throw error(400,"attemptLimit must be 1..100");
+        if(e.getStatus()!=Exam.Status.DRAFT&&attemptLimit<e.getAttemptLimit())throw error(409,"Attempt limit can only be raised after Publish");
+        String why=reason==null?"":reason.strip();
+        if(why.length()>1000)throw error(400,"Reason too long");
+        if(attemptLimit!=e.getAttemptLimit()){
+            audit(e,actor,"ATTEMPT_LIMIT_RAISED","from="+e.getAttemptLimit()+" to="+attemptLimit+(why.isEmpty()?"":" reason="+why));
+            e.setAttemptLimit(attemptLimit);
+        }
+        return e.getAttemptLimit();
     }
     public IntegrityControl integrityControl(UUID id,UUID actor,boolean locked,String reason) {
         Exam e=load(id);String role=role(e,actor);
