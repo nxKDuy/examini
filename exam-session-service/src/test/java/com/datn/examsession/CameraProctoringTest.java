@@ -196,19 +196,27 @@ class CameraProctoringTest {
                 .file(new MockMultipartFile("identity", "", "application/json", identity.getBytes(StandardCharsets.UTF_8)))
                 .file(new MockMultipartFile("photo", "p.jpg", "image/jpeg", JPEG)).header("Authorization", token(actor, "STUDENT")));
     }
+    org.springframework.test.web.servlet.ResultActions identityState(UUID s, UUID actor) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/sessions/" + s + "/camera/identity").header("Authorization", token(actor, "STUDENT")));
+    }
     void finish(UUID s) { db.update("update exam_sessions set status='SUBMITTED' where id=?", s); }
 
     @Test void faceProfileIsCreatedOnceThenEveryCameraExamIsVerifiedAgainstIt() throws Exception {
         verify(session, user, "{\"descriptor\":[0.1,0.2]}").andExpect(status().isBadRequest());
         verify(session, other, vector(0, 0.1)).andExpect(status().isForbidden());
         event(session, user, "PROFILE_MISMATCH", JPEG, null).andExpect(status().isBadRequest());
+        identityState(session, user).andExpect(status().isOk()).andExpect(jsonPath("$.profile").value(false)).andExpect(jsonPath("$.identity").doesNotExist());
+        identityState(session, other).andExpect(status().isForbidden());
         verify(session, user, vector(0, 0.1)).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("ENROLLED")).andExpect(jsonPath("$.mayContinue").value(true));
+        // Re-entering the same attempt (reload): already verified, the browser skips the manual photo.
+        identityState(session, user).andExpect(jsonPath("$.profile").value(true)).andExpect(jsonPath("$.identity.outcome").value("ENROLLED"));
         verify(session, user, vector(5, 0.1)).andExpect(jsonPath("$.outcome").value("ENROLLED")); // settled: not re-enrolled
         finish(session);
 
         // Second camera exam, same person (small distance).
         stubExam(UUID.randomUUID());
         UUID second = start(policy(true), user);
+        identityState(second, user).andExpect(jsonPath("$.profile").value(true)).andExpect(jsonPath("$.identity").doesNotExist());
         verify(second, user, vector(0.01, 0.1)).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("MATCH"))
                 .andExpect(jsonPath("$.distance").value(org.hamcrest.Matchers.lessThan(0.2)));
         finish(second);

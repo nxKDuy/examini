@@ -27,16 +27,43 @@ export function CameraGate({ camera, remaining }: { camera: Camera; remaining: n
   const [busy, setBusy] = useState(false)
   const [enrollError, setEnrollError] = useState('')
   const { status } = camera
+  function explain(problem: string) {
+    if (problem === 'PROFILE_MISMATCH') setEnrollError(t('Khuôn mặt chưa khớp với hồ sơ khuôn mặt của bạn (lần {0}/{1}). Ngồi thẳng, đủ sáng, bỏ khẩu trang/kính râm rồi thử lại. Hết số lần thử bạn vẫn được làm bài nhưng giám thị sẽ được báo để kiểm tra.',
+      { 0: camera.identity?.attempts ?? 1, 1: camera.identity?.maxAttempts ?? 3 }))
+    else setEnrollError(ENROLL_ERROR[problem] ?? problem)
+  }
   async function take() {
     setBusy(true); setEnrollError('')
     const problem = await camera.enroll()
     setBusy(false)
-    if (problem === 'PROFILE_MISMATCH') setEnrollError(t('Khuôn mặt chưa khớp với hồ sơ khuôn mặt của bạn (lần {0}/{1}). Ngồi thẳng, đủ sáng, bỏ khẩu trang/kính râm rồi thử lại. Hết số lần thử bạn vẫn được làm bài nhưng giám thị sẽ được báo để kiểm tra.',
-      { 0: camera.identity?.attempts ?? 1, 1: camera.identity?.maxAttempts ?? 3 }))
-    else if (problem) setEnrollError(ENROLL_ERROR[problem] ?? problem)
+    if (problem) explain(problem)
   }
-  const title = status === 'lost' ? t('Camera đã ngắt') : status === 'enroll' ? t('Chụp ảnh xác nhận') : t('Bật camera để làm bài')
-  const actions = status === 'enroll'
+  // Face already on file: check it on its own as soon as one face is in view. A mismatch stops the automatic check
+  // (each one counts as an attempt) and leaves the manual button.
+  const [manual, setManual] = useState(false)
+  const autoCheck = status === 'enroll' && camera.autoVerify && !manual
+  const { enroll } = camera
+  useEffect(() => {
+    if (!autoCheck) return
+    let cancelled = false, timer = 0
+    const tick = async () => {
+      if (cancelled) return
+      setBusy(true)
+      const problem = await enroll()
+      if (cancelled) return
+      setBusy(false)
+      if (!problem) return
+      if (problem === 'NO_FACE' || problem === 'MULTIPLE_FACES') { setEnrollError(ENROLL_ERROR[problem]); timer = window.setTimeout(() => void tick(), 1200); return }
+      setManual(true); explain(problem)
+    }
+    timer = window.setTimeout(() => void tick(), 500)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- explain only sets local state
+  }, [autoCheck, enroll])
+  const title = status === 'lost' ? t('Camera đã ngắt') : autoCheck ? t('Đang xác minh khuôn mặt') : status === 'enroll' ? t('Chụp ảnh xác nhận') : t('Bật camera để làm bài')
+  const actions = autoCheck
+    ? <span className="row small muted" role="status" style={{ gap: 8 }}><Spinner size={14} /> {t('Đang so khớp với hồ sơ khuôn mặt của bạn…')}</span>
+    : status === 'enroll'
     ? <button type="button" className="btn btn-primary" data-autofocus disabled={busy} aria-busy={busy} onClick={() => void take()}><ScanFace size={16} aria-hidden /> {busy ? t('Đang kiểm tra…') : t('Chụp ảnh và bắt đầu')}</button>
     : status === 'starting' || status === 'loading'
       ? <span className="row small muted" style={{ gap: 8 }}><Spinner size={14} /> {status === 'loading' ? t('Đang tải bộ nhận diện khuôn mặt…') : t('Đang mở camera…')}</span>

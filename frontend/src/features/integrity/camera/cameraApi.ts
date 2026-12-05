@@ -36,6 +36,8 @@ export const cameraApi = {
     form.append('photo', photo, 'photo.jpg')
     return api.post<CameraIdentity>(`/sessions/${sessionId}/camera/identity`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
   },
+  /** Own attempt: face profile on file / already verified here → the gate verifies without a manual photo. */
+  identityState: (sessionId: string) => api.get<{ profile: boolean; identity: CameraIdentity | null }>(`/sessions/${sessionId}/camera/identity`).then(r => r.data),
   profilePhoto: (sessionId: string) => api.get<Blob>(`/sessions/${sessionId}/camera/profile-photo`, { responseType: 'blob' }).then(r => r.data),
   resetProfile: (sessionId: string) => api.delete(`/sessions/${sessionId}/camera/profile`).then(() => undefined),
   chunk: (sessionId: string, seq: number, data: Blob) =>
