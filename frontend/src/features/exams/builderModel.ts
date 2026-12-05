@@ -31,7 +31,11 @@ export const totalPoints = (items: { weight: number }[]) => items.reduce((s, i) 
 export const setAllPoints = <T extends { weight: number },>(items: T[], weight: number) => items.map(i => ({ ...i, weight }))
 
 // ---- Blueprint (contracts/exam-builder.md) ----
-export interface BlueprintRowCfg { key: string; bankId?: string; categoryId?: string; questionType?: string; difficulty?: string; count: number; pointsPerQuestion: number }
+export interface BlueprintRowCfg {
+  key: string; bankId?: string; categoryId?: string; questionType?: string; difficulty?: string; count: number; pointsPerQuestion: number
+  /** Typed subject/topic (free text): resolved to categoryId, created if new, before the preview. */
+  subjectName?: string; categoryName?: string
+}
 export interface BlueprintQuestion { questionId: string; questionVersion: number; questionType: string; content: string; points: number; rowIndex: number; pinned: boolean }
 export interface BlueprintRowResult {
   rowIndex: number; bankId: string | null; categoryId: string | null; questionType: string | null; difficulty: string | null
@@ -52,6 +56,8 @@ export const MAX_EXCLUDE = 1000
 export function rowError(r: BlueprintRowCfg) {
   if (!Number.isInteger(r.count) || r.count < 1 || r.count > MAX_EXAM_QUESTIONS) return t('Số câu phải là số nguyên từ 1 đến 200.')
   if (!(r.pointsPerQuestion > 0) || r.pointsPerQuestion > 1000) return t('Điểm mỗi câu phải lớn hơn 0 và không quá 1000.')
+  if (!r.categoryId && r.categoryName?.trim() && !r.subjectName?.trim()) return t('Nhập môn học cho chủ đề này.')
+  if (!r.categoryId && r.subjectName?.trim() && !r.categoryName?.trim()) return t('Nhập chủ đề của môn, hoặc để trống cả hai để lấy mọi chủ đề.')
   return null
 }
 

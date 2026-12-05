@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Check, Grid3x3, LayoutList, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Grid3x3, LayoutList, PencilLine, Plus, Trash2 } from 'lucide-react'
 import { examApi, type Exam, type ExamInput, type Policy } from './examApi'
 import type { Question } from '../question-bank/questionApi'
 import { bankApi } from '../banks/bankApi'
@@ -9,6 +9,7 @@ import PolicyFields from './PolicyFields'
 import { legacyScheduleFields } from './examInput'
 import { DEFAULT_POLICY, policyError } from './policy'
 import QuestionPicker from './QuestionPicker'
+import QuestionComposer from '../question-bank/QuestionComposer'
 import BlueprintDialog from './BlueprintDialog'
 import MatrixDialog from './MatrixDialog'
 import type { BlueprintRowCfg } from './builderModel'
@@ -61,6 +62,7 @@ function Editor({ exam }: { exam?: Exam }) {
   const [policy, setPolicy] = useState<Policy>(exam ? { accessMode: exam.accessMode, maxParticipants: exam.maxParticipants, maxConcurrentSessions: exam.maxConcurrentSessions, attemptLimit: exam.attemptLimit } : DEFAULT_POLICY)
   const [integrity, setIntegrity] = useState<IntegrityPolicy>(exam ? (exam.integrityPolicy ? { ...DISABLED_POLICY, ...exam.integrityPolicy } : DISABLED_POLICY) : NEW_EXAM_POLICY)
   const [picking, setPicking] = useState(false)
+  const [composing, setComposing] = useState(false)
   const [bulkPoints, setBulkPoints] = useState('')
   const [clearing, setClearing] = useState(false)
   const [blueprint, setBlueprint] = useState(false)
@@ -68,6 +70,23 @@ function Editor({ exam }: { exam?: Exam }) {
   const [matrixRows, setMatrixRows] = useState<(BlueprintRowCfg & { label: string })[] | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+
+  // "Tạo đề thi từ bộ này" (Kho cá nhân → Bộ câu hỏi): a new exam starts with the set's usable questions, in order.
+  const [params] = useSearchParams()
+  const fromSet = exam ? '' : params.get('fromSet') ?? ''
+  const setItemsQuery = useQuery({ queryKey: ['banks', 'set-eligible', fromSet], queryFn: () => bankApi.setEligibleItems(fromSet), enabled: !!fromSet, retry: false })
+  const [setNote, setSetNote] = useState('')
+  const [setApplied, setSetApplied] = useState(false)
+  useEffect(() => {
+    const d = setItemsQuery.data
+    if (!d || setApplied) return
+    setSetApplied(true)
+    setKnown(k => ({ ...k, ...Object.fromEntries(d.items.map(i => [i.questionId, { ...i.question, id: i.questionId }])) }))
+    setItems(list => [...list, ...d.items.filter(i => !list.some(x => x.questionId === i.questionId)).map(i => ({ questionId: i.questionId, weight: 1 }))])
+    const title = params.get('title')
+    if (title) setInfo(v => v.title ? v : { ...v, title })
+    setSetNote(d.skipped.length ? t('Đã thêm {n} câu từ bộ; {m} câu bị bỏ qua (chưa kích hoạt hoặc không còn dùng được).', { n: d.items.length, m: d.skipped.length }) : t('Đã thêm {n} câu từ bộ câu hỏi.', { n: d.items.length }))
+  }, [setItemsQuery.data, setApplied, params])
 
   // Draft composition reads provider resources; published views keep their snapshots.
   const loaded = useQuery({ queryKey: ['questions', 'draft-resources', exam?.id, exam?.questionIds], queryFn: () => bankApi.eligibleBatch(exam!.questionIds), enabled: !!exam?.questionIds.length, retry: false })
@@ -131,6 +150,11 @@ function Editor({ exam }: { exam?: Exam }) {
     navigate(`/exams/${saved.id}`, { state: { notice: warning ?? t(exam ? 'Đã lưu thay đổi.' : 'Đã tạo đề thi ở trạng thái Bản nháp.'), tone: warning ? 'warning' : 'success' } })
   }
 
+  /** Questions written right in the exam are stored (and activated) in the personal bank, then appended here. */
+  const appendWritten = (qs: Question[], weight = 1) => {
+    setKnown(k => ({ ...k, ...Object.fromEntries(qs.map(q => [q.id, q])) }))
+    setItems(list => [...list, ...qs.filter(q => !list.some(i => i.questionId === q.id)).map(q => ({ questionId: q.id, weight }))])
+  }
   const move = (i: number, d: number) => setItems(list => { const next = [...list]; [next[i], next[i + d]] = [next[i + d], next[i]]; return next })
 
   return (
@@ -191,7 +215,8 @@ function Editor({ exam }: { exam?: Exam }) {
             <span className="row" style={{ gap: 8 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setMatrixOpen(true)}><Grid3x3 size={16} aria-hidden /> {t('Tạo theo ma trận')}</button>
               <button type="button" className="btn btn-secondary" onClick={() => setBlueprint(true)}><LayoutList size={16} aria-hidden /> {t('Tạo theo khung đề')}</button>
-              <button type="button" className="btn btn-secondary" onClick={() => setPicking(true)}><Plus size={16} aria-hidden /> {t('Thêm câu hỏi đủ điều kiện')}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setPicking(true)}><Plus size={16} aria-hidden /> {t('Chọn từ ngân hàng')}</button>
+              <button type="button" className="btn btn-primary" onClick={() => setComposing(true)}><PencilLine size={16} aria-hidden /> {t('Soạn câu mới')}</button>
             </span>
           </div>
           {items.length > 1 && <div className="row" style={{ gap: 8 }}>
@@ -200,8 +225,10 @@ function Editor({ exam }: { exam?: Exam }) {
             <button type="button" className="btn btn-secondary btn-sm" disabled={!(Number(bulkPoints) > 0)} onClick={() => setItems(list => setAllPoints(list, Number(bulkPoints)))}>{t('Áp dụng')}</button>
             <button type="button" className="btn btn-danger-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setClearing(true)}>{t('Bỏ tất cả câu')}</button>
           </div>}
-          {items.length === 0 ? <div className="card"><EmptyState title={t('Chưa có câu hỏi')} description={t('Thêm câu hỏi đủ điều kiện từ Ngân hàng câu hỏi.')}
-            action={<button type="button" className="btn btn-primary btn-sm" onClick={() => setPicking(true)}><Plus size={14} aria-hidden /> {t('Thêm câu hỏi')}</button>} /></div>
+          {items.length === 0 ? <div className="card"><EmptyState title={t('Chưa có câu hỏi')} description={t('Soạn câu ngay tại đây, chọn từ ngân hàng, hoặc tạo theo ma trận / khung đề.')}
+            action={<span className="row" style={{ gap: 8, justifyContent: 'center' }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setComposing(true)}><PencilLine size={14} aria-hidden /> {t('Soạn câu mới')}</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPicking(true)}><Plus size={14} aria-hidden /> {t('Chọn từ ngân hàng')}</button></span>} /></div>
             : <ol className="card" style={{ listStyle: 'none', margin: 0, padding: 0, overflow: 'hidden' }}>
               {items.map((item, i) => {
                 const q = known[item.questionId]
@@ -249,6 +276,8 @@ function Editor({ exam }: { exam?: Exam }) {
           </dl>
         )}
 
+        {setNote && <Notice tone="success" live>{setNote}</Notice>}
+        {setItemsQuery.isError && <Notice tone="danger" live>{t('Không đọc được bộ câu hỏi: {e}', { e: errorText(setItemsQuery.error) })}</Notice>}
         {error && <Notice tone="danger" live>{error}</Notice>}
         <div className="spread" style={{ borderTop: '1px solid var(--color-border)', paddingTop: 16 }}>
           <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => step === 0 ? navigate(exam ? `/exams/${exam.id}` : '/exams') : go(step - 1)}>
@@ -273,6 +302,9 @@ function Editor({ exam }: { exam?: Exam }) {
           setItems(list => [...list, ...picked.filter(p => !list.some(i => i.questionId === p.question.id)).map(p => ({ questionId: p.question.id, weight: p.weight }))])
           setBlueprint(false); setMatrixRows(null)
         }} />}
+      {composing && <QuestionComposer activateOnly storageKey={`exam:${exam?.id ?? 'new'}`} title={t('Soạn câu hỏi cho đề')}
+        description={t('Soạn liên tục nhiều câu cho đề này. Câu được lưu và kích hoạt trong Kho cá nhân (để dùng lại sau) rồi thêm thẳng vào đề với 1 điểm/câu; chỉnh điểm ở danh sách bên dưới.')}
+        onClose={() => setComposing(false)} onSaved={(qs, done) => { appendWritten(qs); if (done) setComposing(false) }} />}
       {picking && <QuestionPicker excluded={items.map(i => i.questionId)} onClose={() => setPicking(false)}
         onAdd={qs => { setKnown(k => ({ ...k, ...Object.fromEntries(qs.map(q => [q.id, q])) })); setItems(list => [...list, ...qs.map(q => ({ questionId: q.id, weight: 1 }))]); setPicking(false) }} />}
     </div>
