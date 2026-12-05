@@ -30,8 +30,8 @@ import java.util.function.Predicate;
 public class RateLimitFilter implements GlobalFilter, Ordered {
     record Rule(String name, int perMinute, Predicate<ServerHttpRequest> matches) {}
     /** Per-minute budgets per client address. Generous on purpose: a whole class often shares one school NAT address. */
-    record Limits(int passwordMail, int signIn, int ai, int upload) {
-        static final Limits DEFAULT = new Limits(20, 300, 60, 600);
+    record Limits(int passwordMail, int signIn, int ai, int upload, int publicCheck) {
+        static final Limits DEFAULT = new Limits(20, 300, 60, 600, 600);
     }
     final List<Rule> rules;
 
@@ -39,9 +39,11 @@ public class RateLimitFilter implements GlobalFilter, Ordered {
         return List.of(
                 new Rule("password-mail", l.passwordMail(), r -> post(r) && path(r).matches("/auth/password/(forgot|reset)")),
                 new Rule("sign-in", l.signIn(), r -> post(r) && path(r).matches("/auth/(login|register|google)")),
-                new Rule("ai", l.ai(), r -> (post(r) && path(r).matches("/question-imports/ai(/material|/material-url)?|/grades/session/[^/]+/questions/[^/]+/(explain|practice)|/submissions/[^/]+/items/[^/]+/ai-suggest|/questions/[^/]+/ai-review|/questions/ai/matrix-plan"))
+                new Rule("ai", l.ai(), r -> (post(r) && path(r).matches("/question-imports/ai(/material|/material-url)?|/grades/session/[^/]+/questions/[^/]+/(explain|practice)|/submissions/[^/]+/items/[^/]+/ai-suggest|/questions/[^/]+/ai-review|/questions/ai/matrix-(plan|import)"))
                         || ("true".equals(r.getQueryParams().getFirst("ai")) && path(r).matches("/analytics/exams/[^/]+/insights|/grades/my/insights"))),
-                new Rule("upload", l.upload(), r -> post(r) && path(r).matches("/question-media|/question-imports|/sessions/[^/]+/answers/[^/]+/audio")));
+                new Rule("upload", l.upload(), r -> post(r) && path(r).matches("/question-media|/question-imports|/sessions/[^/]+/answers/[^/]+/audio")),
+                // Anonymous answer checks on the public bank: bounds scraping of the answer key.
+                new Rule("public-check", l.publicCheck(), r -> post(r) && path(r).matches("/public-questions/[^/]+/check")));
     }
 
     private static boolean post(ServerHttpRequest r) { return HttpMethod.POST.equals(r.getMethod()); }
@@ -60,8 +62,9 @@ public class RateLimitFilter implements GlobalFilter, Ordered {
                            @Value("${gateway.rate-limit.password-mail-per-minute:20}") int passwordMail,
                            @Value("${gateway.rate-limit.sign-in-per-minute:300}") int signIn,
                            @Value("${gateway.rate-limit.ai-per-minute:60}") int ai,
-                           @Value("${gateway.rate-limit.upload-per-minute:600}") int upload) {
-        this(enabled, new Limits(passwordMail, signIn, ai, upload), Clock.systemUTC());
+                           @Value("${gateway.rate-limit.upload-per-minute:600}") int upload,
+                           @Value("${gateway.rate-limit.public-check-per-minute:600}") int publicCheck) {
+        this(enabled, new Limits(passwordMail, signIn, ai, upload, publicCheck), Clock.systemUTC());
     }
     RateLimitFilter(boolean enabled, Limits limits, Clock clock) { this.enabled = enabled; this.rules = rules(limits); this.clock = clock; }
 
