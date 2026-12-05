@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { BookOpenCheck, CheckCircle2, Download, FileUp, Plus, Sparkles } from 'lucide-react'
 import { questionBankApi, type Filters, type Question } from './questionApi'
 import { useAuthStore } from '../../store/authStore'
@@ -12,6 +12,7 @@ import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, formatDateTime, shortId } from '
 import SubjectCategoryFields from './SubjectCategoryFields'
 import QuestionDetail from './QuestionDetail'
 import QuestionEditor from './QuestionEditor'
+import QuestionComposer from './QuestionComposer'
 import ExportDialog from './ExportDialog'
 import { activateMany, canActivate, type BulkResult } from './bulkActivate'
 import { bankApi } from '../banks/bankApi'
@@ -30,6 +31,7 @@ export default function QuestionListPage() {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>({ page: 0 })
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   // `?q=<id>` opens a question directly (links from copy sync to the new DRAFT children).
   const [selectedId, setSelectedId] = useState(() => params.get('q') ?? '')
   const [editing, setEditing] = useState<Question | null | 'new'>(null)
@@ -38,6 +40,7 @@ export default function QuestionListPage() {
   const [progress, setProgress] = useState(0)
   const [bulk, setBulk] = useState<BulkResult | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [composed, setComposed] = useState(0)
   const qc = useQueryClient()
   const detailRef = useRef<HTMLDivElement>(null)
   // Single questions are the default view; Question Sets live in their own tab so the list is never pushed below the fold.
@@ -92,14 +95,16 @@ export default function QuestionListPage() {
     <div className="stack">
       <PageHeader
         title={admin ? tt('Câu hỏi') : tt('Kho cá nhân')}
-        description={admin ? tt('Soạn bản nháp, kích hoạt để dùng.') : tt('Tạo thủ công từng câu hoặc tạo nhiều câu bằng AI/nhập tài liệu; gom câu thành bộ để dùng lại và đăng công khai cùng nhau.')}
+        description={admin ? tt('Soạn bản nháp, kích hoạt để dùng.') : tt('Tạo thủ công từng câu hoặc tạo nhiều câu bằng AI/nhập tài liệu; nhóm câu thành bộ để dùng lại, tạo đề thi nhanh hoặc đăng công khai cùng nhau.')}
         actions={!admin && <>
           <Link to="/questions/imports" className="btn btn-secondary"><FileUp size={16} aria-hidden /> {tt('Nhập tài liệu')}</Link>
           <Link to="/questions/imports?new=ai" className="btn btn-secondary"><Sparkles size={16} aria-hidden /> {tt('Tạo bằng AI')}</Link>
-          <button type="button" className="btn btn-secondary" onClick={() => setParams({ view: 'sets' }, { replace: true })}><BookOpenCheck size={16} aria-hidden /> {tt('Gom thành bộ')}</button>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/questions/sets/new')} title={tt('Nhóm câu để dùng lại hoặc tạo đề thi; không phải đề thi')}><BookOpenCheck size={16} aria-hidden /> {tt('Tạo bộ câu hỏi')}</button>
           <button type="button" className="btn btn-secondary" onClick={() => setExporting(true)}><Download size={16} aria-hidden /> {tt('Xuất')}</button>
           <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} aria-hidden /> {tt('Tạo câu hỏi')}</button>
         </>} />
+      {composed > 0 && <Notice tone="success" live action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setComposed(0)}>{tt('Đóng')}</button>}>
+        {tt('Đã lưu {0} câu hỏi mới vào Kho cá nhân.', { 0: composed })}</Notice>}
 
       {!admin && <div className="tabs" role="tablist" aria-label={tt('Nội dung kho cá nhân')}>
         {VIEWS.map(v => (
@@ -187,7 +192,9 @@ export default function QuestionListPage() {
       </>}
 
       {exporting && <ExportDialog filters={filters} onClose={() => setExporting(false)} />}
-      {editing && <QuestionEditor initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+      {editing === 'new' && <QuestionComposer storageKey={`bank:${user?.id ?? ''}`} onClose={() => setEditing(null)}
+        onSaved={(saved, done) => { if (done) setEditing(null); if (saved.length === 1) setSelectedId(saved[0].id); setComposed(saved.length) }} />}
+      {editing && editing !== 'new' && <QuestionEditor initial={editing} onClose={() => setEditing(null)}
         onSaved={q => { setEditing(null); setSelectedId(q.id) }} />}
     </div>
   )

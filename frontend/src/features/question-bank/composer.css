@@ -1,0 +1,35 @@
+/* Multi-question composer: outline on the left, one card per question. */
+.composer { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; }
+.composer-outline { position: sticky; top: 0; display: grid; gap: 8px; align-content: start; max-height: calc(100dvh - 220px); overflow-y: auto; }
+.composer-outline ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.composer-outline li button { width: 100%; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid var(--color-hairline); background: #fff; color: #000; cursor: pointer; font: inherit; font-size: 0.82rem; padding: 0 2px; }
+.composer-outline li button[data-state="blank"] { color: var(--color-muted); border-style: dashed; }
+.composer-outline li button[data-state="ready"] svg { color: var(--color-success, #1a7f37); }
+.composer-outline li button[data-state="error"] { border-color: var(--color-danger); color: var(--color-danger); }
+.composer-outline li button[aria-current="true"] { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+.composer-outline li button[aria-current="true"] svg { color: #fff; }
+
+.composer-cards { display: grid; gap: 10px; min-width: 0; }
+.composer-card { border: 1px solid var(--color-hairline); background: #fff; }
+.composer-card[data-open] { border-color: #000; border-left: 4px solid var(--color-accent); }
+.composer-card[data-error] { border-color: var(--color-danger); }
+.composer-card-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; min-width: 0; }
+.composer-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 2px; cursor: pointer;
+  font: inherit; color: inherit; text-align: left; }
+.composer-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-actions { display: inline-flex; gap: 2px; }
+.composer-card-body { padding: 4px 14px 16px; border-top: 1px solid var(--color-hairline); }
+.composer-error { margin: 0; padding: 0 12px 8px; }
+.composer-add { gap: 12px; flex-wrap: wrap; padding: 4px 0 8px; }
+
+/* Shared single-question form: type, difficulty, subject, topic in one row on wide screens. */
+.qf-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .qf-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .composer { grid-template-columns: 1fr; }
+  .composer-outline { position: static; max-height: none; }
+  .composer-outline ol { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+  .composer-card-head .badge { display: none; }
+}
+@media (max-width: 520px) { .qf-meta { grid-template-columns: 1fr; } }
