@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpenCheck, Search, Layers3, FileQuestion, SlidersHorizontal, ArrowLeft, Bookmark, Eye, Copy, Star, Plus, Check } from 'lucide-react'
+import { BookOpenCheck, Search, Layers3, FileQuestion, SlidersHorizontal, ArrowLeft, Bookmark, Eye, Copy, Star, Plus, Check, PencilLine } from 'lucide-react'
 import './banks.css'
 import { bankApi, type PublicQuestion } from './bankApi'
 import BankPanel, { QuestionView } from './BankPanel'
@@ -18,6 +18,7 @@ import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, formatDateTime } from '../../lib
 import { t, useT, i18nMap } from '../../lib/i18n'
 import Select from '../../components/Select'
 import { examApi } from '../exams/examApi'
+import PublicPractice from './PublicPractice'
 
 const PERIODS = i18nMap([{ id: 'DAY', label: '24 giờ' }, { id: 'MONTH', label: '30 ngày' }, { id: 'YEAR', label: '365 ngày' }])
 
@@ -179,7 +180,7 @@ function PublicPanel({ id, teacher, canSave, userId, onClose, page = false }: { 
   const detailKey = useMemo(() => publicDetailQueryKey(id, userId), [id, userId])
   const detail = useQuery({ queryKey: detailKey, queryFn: () => bankApi.publicGet(id), staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
   const p = detail.data
-  const [flash, setFlash] = useState<{tone:'success'|'danger';text:string}|null>(null), [confirm, setConfirm] = useState(false), [rating, setRating] = useState(''), [viewError, setViewError] = useState(false)
+  const [practicing, setPracticing] = useState(false), [flash, setFlash] = useState<{tone:'success'|'danger';text:string}|null>(null), [confirm, setConfirm] = useState(false), [rating, setRating] = useState(''), [viewError, setViewError] = useState(false)
   const bookmark = useMutation({
     mutationFn: (saved: boolean) => saved ? bankApi.bookmark(id) : bankApi.unbookmark(id),
     onMutate: saved => optimisticallySetBookmark(qc, id, userId, saved),
@@ -225,7 +226,12 @@ function PublicPanel({ id, teacher, canSave, userId, onClose, page = false }: { 
     <section className="public-detail-stats" aria-label={t('Số liệu thật')}><span>{p.viewsTotal ?? '—'}<small>{p.viewsTotal == null ? t('chưa có số liệu xem') : t('lượt xem')}</small></span><span>{p.copiesTotal ?? '—'}<small>{p.copiesTotal == null ? t('chưa có số liệu sao chép') : t('lượt sao chép')}</small></span><span><RatingStar filled={!!p.ratingCount && p.averageRating != null} size={16} />{p.ratingCount == null ? '—' : p.ratingCount ? `${p.averageRating ?? '—'}/10` : t('Chưa có')}<small>{p.ratingCount == null ? t('chưa có số liệu đánh giá') : p.ratingCount ? t('{0} đánh giá', { 0: p.ratingCount }) : t('đánh giá')}</small></span></section>
     <section aria-label={t('Nguồn gốc')} className="stack-sm"><strong className="field-label">{t('Nguồn gốc')}</strong><dl className="small stack-sm" style={{margin:0}}><div><dt className="xsmall muted">{t('Tác giả')}</dt><dd style={{margin:0}}>{authorName(p)}</dd></div><div><dt className="xsmall muted">{t('Bản chụp nguồn')}</dt><dd style={{margin:0}}>{t('Phiên bản')} {p.postVersion ?? p.sourceQuestionVersion}{p.items?.length ? t(' · {0} câu', { 0: p.items.length }) : ''}</dd></div><div><dt className="xsmall muted">{t('Cập nhật nội dung bản này')}</dt><dd style={{margin:0}}>{formatDateTime(p.contentUpdatedAt,'-')}</dd></div><div><dt className="xsmall muted">{t('Xuất bản')}</dt><dd style={{margin:0}}>{formatDateTime(p.publishedAt,'-')}</dd></div>{p.archivedAt && <div><dt className="xsmall muted">{t('Gỡ công khai')}</dt><dd style={{margin:0}}>{formatDateTime(p.archivedAt,'-')}</dd></div>}</dl></section>
     <Notice tone="info">{t('Chỉ hiển thị nội dung và lựa chọn an toàn; đáp án và lời giải không được công khai.')}</Notice>
-    {items.map((item,i) => <section className="stack-sm public-item" key={item.id}><h3 className="small">{p.postType === 'QUESTION_SET' ? t('Câu {0}', { 0: i+1 }) : t('Nội dung')} {item.isCopied && <span className="tag-copied"><Check size={13} aria-hidden />{t('Đã sao chép')}</span>}</h3><QuestionView question={item.question}/>{teacher && canForkPublic(p,true) && <button type="button" className="btn btn-secondary btn-sm" disabled={copyBusy} onClick={() => forkSingle.mutate({itemId:p.postType==='QUESTION_SET'?item.id:undefined,version:item.sourceQuestionVersion})}>{forkSingle.isPending?t('Đang sao chép…'):t('Sao chép câu này')}</button>}</section>)}
+    {p.publicationStatus === 'PUBLISHED' && <div className="row public-practice-toggle" style={{ gap: 8 }}>
+      <button type="button" className={practicing ? 'btn btn-secondary' : 'btn btn-primary'} aria-pressed={practicing} onClick={() => setPracticing(v => !v)}>
+        <PencilLine size={16} aria-hidden /> {practicing ? t('Thoát luyện tập') : t('Luyện tập tại chỗ')}</button>
+      {!practicing && <span className="xsmall muted">{userId ? t('Trả lời từng câu và xem đúng/sai, đáp án, lời giải ngay trên trang.') : t('Không cần đăng nhập: trả lời từng câu và xem đúng/sai, đáp án, lời giải ngay trên trang.')}</span>}
+    </div>}
+    {items.map((item,i) => <section className="stack-sm public-item" key={item.id}><h3 className="small">{p.postType === 'QUESTION_SET' ? t('Câu {0}', { 0: i+1 }) : t('Nội dung')} {item.isCopied && <span className="tag-copied"><Check size={13} aria-hidden />{t('Đã sao chép')}</span>}</h3>{practicing ? <PublicPractice postId={p.id} itemId={item.id} question={item.question}/> : <QuestionView question={item.question}/>}{teacher && canForkPublic(p,true) && <button type="button" className="btn btn-secondary btn-sm" disabled={copyBusy} onClick={() => forkSingle.mutate({itemId:p.postType==='QUESTION_SET'?item.id:undefined,version:item.sourceQuestionVersion})}>{forkSingle.isPending?t('Đang sao chép…'):t('Sao chép câu này')}</button>}</section>)}
     <div className="stack-sm">
       {teacher && p.postType === 'QUESTION_SET' && canForkPublic(p,true) && <button type="button" className="btn btn-primary" disabled={copyBusy} onClick={() => forkSet.mutate()}>{forkSet.isPending?t('Đang sao chép…'):t('Sao chép cả bộ về kho cá nhân')}</button>}
       {!teacher && <p className="xsmall muted">{t('Học sinh có thể làm bài luyện tập và nhận kết quả tự động; chỉ giáo viên được sao chép về kho riêng.')}</p>}
