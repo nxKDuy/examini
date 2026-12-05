@@ -128,7 +128,7 @@ export default function ExamLobbyPage() {
         </Notice>
       )}
       {mine && revoked && <RevokedNotice mine={mine} />}
-      {mine && <StudentAttempts examId={id!} mine={mine} />}
+      {mine && <div id="attempts" ref={el => { if (el && window.location.hash === '#attempts' && !el.dataset.scrolled) { el.dataset.scrolled = '1'; el.scrollIntoView({ block: 'start' }) } }}><StudentAttempts examId={id!} mine={mine} /></div>}
 
       <Section title={tt('Lịch và thời gian làm bài')}>
         <dl className="meta">
