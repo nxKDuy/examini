@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search, UserPlus, Users } from 'lucide-react'
+import { Search, Ticket, UserPlus, Users } from 'lucide-react'
 import './participants.css'
 import { participantApi, type ParticipantRow } from './participantApi'
 import { SOURCE_LABEL, STATUS_LABEL, attemptSummary, canAddParticipants, participantName } from './participantModel'
-import { AddParticipantsDialog } from './ParticipantDialogs'
+import { AddParticipantsDialog, BulkAttemptsDialog } from './ParticipantDialogs'
 import ParticipantPanel from './ParticipantPanel'
 import { Badge, EmptyState, ErrorState, Field, LoadingState, Notice, Pagination } from '../../components/ui'
 import { formatDateTime } from '../../lib/format'
@@ -16,8 +16,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUS = i18nMap([{ value: 'ACTIVE', label: 'Đủ điều kiện' }, { value: 'REVOKED', label: 'Lịch sử: đã gỡ' }, { value: '', label: 'Tất cả' }])
 
 /** Roster of one Exam: server counts, status/source filters, search by user id (the only search the API has), pages of 50. */
-export default function ParticipantsSection({ examId, examStatus, maxParticipants, manage }: { examId: string; examStatus: string; maxParticipants: number; manage: boolean }) {
+export default function ParticipantsSection({ examId, examStatus, maxParticipants, manage, attemptLimit }: { examId: string; examStatus: string; maxParticipants: number; manage: boolean; attemptLimit?: number }) {
   useT()
+  const [picked, setPicked] = useState<Map<string, string>>(new Map())
+  const [granting, setGranting] = useState(false)
+  const [flash, setFlash] = useState('')
+  const canGrant = manage && attemptLimit !== undefined && examStatus !== 'CLOSED' && examStatus !== 'COMPLETED'
+  const togglePick = (r: ParticipantRow, on: boolean) => setPicked(m => { const n = new Map(m); if (on) n.set(r.userId, participantName(r).text); else n.delete(r.userId); return n })
   const [status, setStatus] = useState('ACTIVE')
   const [source, setSource] = useState('')
   const [search, setSearch] = useState('')
@@ -56,8 +61,12 @@ export default function ParticipantsSection({ examId, examStatus, maxParticipant
             <Select className="input" value={source} onChange={e => reset(() => setSource(e.target.value))} style={{ width: 'auto' }}>
               <option value="">{t('Tất cả')}</option>{Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         </div>
-        {canAddParticipants(manage, examStatus) && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><UserPlus size={16} aria-hidden /> {t('Thêm thí sinh')}</button>}
+        <div className="row" style={{ gap: 8 }}>
+          {canGrant && <button type="button" className="btn btn-secondary" onClick={() => setGranting(true)}><Ticket size={16} aria-hidden /> {picked.size ? t('Cấp thêm lượt ({0} đã chọn)', { 0: picked.size }) : t('Cấp thêm lượt')}</button>}
+          {canAddParticipants(manage, examStatus) && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><UserPlus size={16} aria-hidden /> {t('Thêm thí sinh')}</button>}
+        </div>
       </div>
+      {flash && <Notice tone="success" live>{flash}</Notice>}
       {manage && examStatus === 'CLOSED' && <Notice tone="info">{t('Kỳ thi đã đóng nên không thêm thí sinh mới.')}</Notice>}
       <form onSubmit={submitSearch} className="row" style={{ alignItems: 'flex-end', flexWrap: 'nowrap' }}>
         <div style={{ flex: 1 }}><Field label={t('Tìm theo mã người dùng')} htmlFor="pt-search" error={searchInvalid ? t('Nhập đủ mã người dùng (UUID). API chưa tìm theo tên hoặc email.') : undefined}>
@@ -73,11 +82,14 @@ export default function ParticipantsSection({ examId, examStatus, maxParticipant
             : rows.length === 0 ? <EmptyState icon={<Users size={28} />} title={t('Không có thí sinh')} description={userId || source || status !== 'ACTIVE' ? t('Không có ai khớp bộ lọc này.') : t('Thêm thí sinh hoặc chờ họ tham gia.')} />
             : narrowList ? rows.map(r => <RosterCard key={r.userId} r={r} active={selectedId === r.userId} onOpen={() => setSelectedId(r.userId)} />)
             : <table className="pt-table">
-                <thead><tr><th scope="col">{t('Thí sinh')}</th><th scope="col">{t('Nguồn')}</th><th scope="col">{t('Trạng thái')}</th><th scope="col">{t('Lượt đã dùng')}</th><th scope="col">Tham gia</th></tr></thead>
+                <thead><tr>{canGrant && <th scope="col" style={{ width: 36 }}><input type="checkbox" aria-label={t('Chọn tất cả trên trang')}
+                  checked={rows.some(r => r.status === 'ACTIVE') && rows.filter(r => r.status === 'ACTIVE').every(r => picked.has(r.userId))}
+                  onChange={e => rows.filter(r => r.status === 'ACTIVE').forEach(r => togglePick(r, e.target.checked))} /></th>}<th scope="col">{t('Thí sinh')}</th><th scope="col">{t('Nguồn')}</th><th scope="col">{t('Trạng thái')}</th><th scope="col">{t('Lượt đã dùng')}</th><th scope="col">Tham gia</th></tr></thead>
                 <tbody>{rows.map(r => {
                   const n = participantName(r)
                   return (
                     <tr key={r.userId} aria-selected={selectedId === r.userId}>
+                      {canGrant && <td>{r.status === 'ACTIVE' && <input type="checkbox" aria-label={t('Chọn {0}', { 0: n.text })} checked={picked.has(r.userId)} onChange={e => togglePick(r, e.target.checked)} />}</td>}
                       <td><button type="button" className="pt-row-btn" onClick={() => setSelectedId(r.userId)} aria-label={t('Xem chi tiết {0}', { 0: n.text })}>{n.text}</button>{n.fallback && <span className="xsmall muted"> {t('(chưa có tên)')}</span>}</td>
                       <td>{SOURCE_LABEL[r.source] ?? r.source}</td>
                       <td><Badge tone={r.status === 'ACTIVE' ? 'success' : 'muted'}>{STATUS_LABEL[r.status] ?? r.status}</Badge></td>
@@ -91,6 +103,8 @@ export default function ParticipantsSection({ examId, examStatus, maxParticipant
         </section>
         {selected && <ParticipantPanel key={selected.userId} examId={examId} row={selected} manage={manage} narrow={narrowPanel} onClose={() => setSelectedId(null)} onChanged={() => void list.refetch()} />}
       </div>
+      {granting && attemptLimit !== undefined && <BulkAttemptsDialog examId={examId} attemptLimit={attemptLimit} selected={[...picked].map(([userId, name]) => ({ userId, name }))}
+        onClose={() => setGranting(false)} onDone={text => { setGranting(false); setPicked(new Map()); setFlash(text); void list.refetch() }} />}
       {adding && <AddParticipantsDialog examId={examId} onClose={() => setAdding(false)} onChanged={() => void list.refetch()} />}
     </div>
   )

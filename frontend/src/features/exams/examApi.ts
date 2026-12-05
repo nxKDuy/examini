@@ -78,6 +78,9 @@ export const examApi = {
   close: (id: string, reason?: string) => api.put<Exam>(`/exams/${id}/close`, reason ? { reason } : undefined).then(r => r.data),
   reopen: (id: string, reason: string) => api.put<Exam>(`/exams/${id}/reopen`, { reason }).then(r => r.data),
   policy: (id: string, data: Policy) => api.put(`/exams/${id}/policy`, data),
+  /** More attempts for every participant (published exams: only raised). */
+  raiseAttemptLimit: (id: string, attemptLimit: number, reason: string) =>
+    api.put<{ attemptLimit: number }>(`/exams/${id}/attempt-limit`, { attemptLimit, reason }).then(r => r.data),
   members: (id: string) => api.get<Record<string, MemberRole>>(`/exams/${id}/members`).then(r => r.data),
   invite: (id: string, userId: string, role: MemberRole) => api.put(`/exams/${id}/members`, { userId, role }),
   removeMember: (id: string, userId: string) => api.delete(`/exams/${id}/members/${userId}`),

@@ -3,14 +3,14 @@ import { MAX_LIMIT, MIN_LIMIT, MONITORS, counts, limitError } from './integrityM
 import { Field } from '../../components/ui'
 import { useT } from '../../lib/i18n'
 
-/** "Giám sát trình duyệt" for a DRAFT Exam. Frozen at Publish; signals are evidence, never proof. */
+/** "Giám sát trình duyệt". Editable until the Exam closes; each attempt keeps the policy it started with. Signals are evidence, never proof. */
 export default function IntegrityFields({ value, onChange }: { value: IntegrityPolicy; onChange: (p: IntegrityPolicy) => void }) {
   const t = useT()
   const error = counts(value) ? limitError(value.warningEventLimit) : null
   return (
     <fieldset className="stack" style={{ borderTop: '1px solid var(--color-border)', paddingTop: 16 }}>
       <legend className="field-label" style={{ marginBottom: 4 }}>{t('Giám sát trình duyệt')}</legend>
-      <p className="small muted">{t('Trình duyệt của thí sinh báo các tín hiệu dưới đây. Tín hiệu là dữ liệu ghi nhận, không phải kết luận gian lận. Cấu hình được cố định khi xuất bản.')}</p>
+      <p className="small muted">{t('Trình duyệt của thí sinh báo các tín hiệu dưới đây. Tín hiệu là dữ liệu ghi nhận, không phải kết luận gian lận. Sau khi xuất bản vẫn sửa được ở thẻ Giám sát; thay đổi áp dụng cho lượt bắt đầu sau đó.')}</p>
       <div className="grid-2">
         {MONITORS.map(m => (
           <label key={m.key} className="check">
