@@ -187,3 +187,15 @@ a body over 3 MB, a type other than HTML/text/PDF, or a page with almost no text
   → `{ cells: [{ categoryId, level, count }], points: {EASY?,MEDIUM?,HARD?}, notes: string[] }`. Only the given topic ids
   and the three levels are accepted; 422 when nothing usable comes back, 503 without AI.
 Both count as AI calls at the gateway.
+
+## Nhập ma trận đề từ file (2026-12-04)
+
+- `POST /questions/ai/matrix-import` (giáo viên), multipart `file` ≤ 10MB: `.xlsx`, `.csv`, `.docx`, `.pdf`, `.png`, `.jpg`.
+  Không lưu gì. Trả về `{ method: TABLE|AI, topics: [{ name, easy, medium, hard }], points: { EASY?, MEDIUM?, HARD? }, notes[] }`.
+- Bảng (Excel/CSV/bảng lớn nhất trong Word) được đọc trực tiếp khi tiêu đề có mức độ: Nhận biết/Dễ → EASY,
+  Thông hiểu/Trung bình → MEDIUM, Vận dụng/Vận dụng cao/Khó → HARD; ô gộp phủ các cột con (TN/TL cộng lại);
+  cột thời gian/điểm/tỉ lệ/tổng và dòng tổng bị bỏ qua; dòng "Điểm mỗi câu" cho `points`. Mẫu CSV do trình duyệt tạo.
+- Ảnh/PDF hoặc bảng không nhận ra tiêu đề → OCR/chữ → AI (chỉ trả số, tối đa 50 chủ đề, mỗi ô ≤ 200).
+  503 khi không có AI; 422 khi không nhận ra ma trận. Giới hạn tần suất chung với nhóm `ai` ở gateway.
+- Chủ đề trả theo tên; trình duyệt ghép với danh mục của môn (bỏ dấu, không phân biệt hoa thường) và cho tạo
+  các chủ đề còn thiếu trước khi điền ma trận.
