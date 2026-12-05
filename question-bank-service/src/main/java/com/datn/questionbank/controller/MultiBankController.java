@@ -18,6 +18,7 @@ public class MultiBankController {
     private final MultiBankService service;
     private final com.datn.questionbank.service.QuestionSetService sets;
     private final com.datn.questionbank.service.PublicBookmarks bookmarks;
+    private final com.datn.questionbank.service.PublicPracticeService practice;
     private QuestionActor actor(HttpServletRequest r) {
         if(r.getAttribute(QuestionActor.class.getName()) instanceof QuestionActor a)return a;
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Yêu cầu xác thực");
@@ -79,6 +80,8 @@ public class MultiBankController {
     @DeleteMapping("/public-questions/{id}/bookmark") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeBookmark(@PathVariable UUID id,HttpServletRequest r){bookmarks.remove(id,actor(r));}
     @PutMapping("/public-questions/{id}/rating") public PublicRatingResponse ratePublic(@PathVariable UUID id,@Valid @RequestBody PublicRatingRequest b,HttpServletRequest r){return service.ratePublic(id,b,actor(r));}
+    /** Practice on the public page (guests too): the verdict of one answer, key revealed only after checking. */
+    @PostMapping("/public-questions/{id}/check") public com.datn.questionbank.service.PublicPracticeService.CheckResponse checkPublic(@PathVariable UUID id,@RequestBody com.datn.questionbank.service.PublicPracticeService.CheckRequest b,HttpServletRequest r){actor(r);return practice.check(id,b);}
     @PostMapping("/public-questions/{id}/view") public PublicViewResponse recordPublicView(@PathVariable UUID id,HttpServletRequest r){return service.recordPublicView(id,actor(r));}
     @DeleteMapping("/public-questions/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void archivePublication(@PathVariable UUID id,HttpServletRequest r){service.archivePublic(id,actor(r));}
