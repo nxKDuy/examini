@@ -211,8 +211,11 @@ class QuestionImportPersistenceTest {
                 C. Blue
                 Answer: A
                 """),null);
+        assertEquals(Status.READY,job.status(),job.failureReason());
         assertEquals(FileKind.PDF,job.fileKind());assertEquals(0,job.ocrPageCount());
-        var item=items(job.id(),ItemFilter.ALL).getFirst();
+        var parsedItems=items(job.id(),ItemFilter.ALL);
+        assertEquals(1,parsedItems.size(),"job summary: "+job.summary());
+        var item=parsedItems.getFirst();
         assertTrue(item.reviewRequired());assertTrue(item.flags().contains("OPTION_SEQUENCE_GAP"));
         assertEquals("CATEGORY_REQUIRED",item.errors().getFirst().code());
         assertEquals(List.of("INVALID"),imports.importItems(job.id(),null,owner).skipped().stream().map(SkippedItem::reason).toList());

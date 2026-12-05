@@ -69,8 +69,8 @@ class QuestionAuthenticationTest {
         assertEquals(new QuestionActor(owner,"SERVICE",true),valid.getAttribute(QuestionActor.class.getName()));
         assertEquals("OK",run(filter,internal("GET","/questions/random")).getContentAsString());
     }
-    @Test void taxonomyMutationsRequireAdminAndEmptyJwtConfigurationFailsClosed() throws Exception {
-        var req=request("DELETE","/categories/"+UUID.randomUUID());req.addHeader("Authorization","Bearer "+token("access","TEACHER",new Date(System.currentTimeMillis()+60000)));
+    @Test void taxonomyMutationsAreForbiddenToStudentsAndEmptyJwtConfigurationFailsClosed() throws Exception {
+        var req=request("DELETE","/categories/"+UUID.randomUUID());req.addHeader("Authorization","Bearer "+token("access","STUDENT",new Date(System.currentTimeMillis()+60000)));
         assertEquals(403,run(filter,req).getStatus());
         var noKey=new QuestionAuthentication("",SERVICE_TEST_KEY,new ObjectMapper());
         var access=request("GET","/questions");access.addHeader("Authorization","Bearer "+token("access","ADMIN",new Date(System.currentTimeMillis()+60000)));
